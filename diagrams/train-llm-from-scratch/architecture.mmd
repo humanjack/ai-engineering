@@ -1,0 +1,46 @@
+%% Base model architecture (decoder-only, pre-LN GPT) — src/models/*
+flowchart TD
+    IDX["input token ids (B, T)"]:::io
+
+    subgraph EMB["_pre_attn_pass — transformer.py:41"]
+        TOK["token_embed<br/>nn.Embedding(vocab, n_embed)"]:::p
+        POS["position_embed<br/>nn.Embedding(ctx, n_embed)"]:::p
+        ADD(("+")):::op
+        TOK --> ADD
+        POS --> ADD
+    end
+    IDX --> TOK
+    IDX --> POS
+
+    ADD --> B0
+
+    subgraph BLOCKS["attn_blocks — N_BLOCKS x Block (transformer_block.py)"]
+        direction TB
+        B0["Block 0"]:::blk --> B1["Block 1"]:::blk --> BD["...  Block N-1"]:::blk
+    end
+
+    subgraph BLK["one Block (pre-LN, residual)"]
+        direction TB
+        LN1["LayerNorm ln1"]:::n --> MHA["MultiHeadAttention<br/>n_head x Head (per-head nn.Linear)<br/>causal mask + 1/sqrt(d) scale"]:::attn
+        MHA --> R1(("+ residual")):::op
+        R1 --> LN2["LayerNorm ln2"]:::n --> MLP["MLP: 4x expand -> ReLU -> project"]:::mlp
+        MLP --> R2(("+ residual")):::op
+    end
+
+    BD --> LNF["final LayerNorm"]:::n
+    LNF --> HID["forward_hidden output (B, T, n_embed)<br/>shared by every post-training head"]:::hid
+    HID --> LM["lm_head -> logits (B, T, vocab)"]:::p
+    LM --> CE["cross-entropy vs targets (optional)"]:::io
+
+    HID -.reused by.-> VH["value head (PPO)"]:::ext
+    HID -.reused by.-> RH["reward head (RM)"]:::ext
+
+    classDef io fill:#e8d6ff,stroke:#8e44ad,color:#3d1a5a;
+    classDef p fill:#ffe8a3,stroke:#d48806,color:#5a3d00;
+    classDef n fill:#eeeeee,stroke:#555,color:#222;
+    classDef attn fill:#ffd9b3,stroke:#e67e22,color:#6b3500;
+    classDef mlp fill:#d6ffd9,stroke:#27ae60,color:#143d1a;
+    classDef blk fill:#cfe8ff,stroke:#2980b9,color:#0e2f4a;
+    classDef op fill:#fff,stroke:#888,color:#333;
+    classDef hid fill:#ffd6e0,stroke:#c0392b,color:#5a0e1a;
+    classDef ext fill:#f0f0f0,stroke:#999,stroke-dasharray:4 3,color:#444;

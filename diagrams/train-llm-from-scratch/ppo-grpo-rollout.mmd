@@ -1,0 +1,52 @@
+%% Shared RL rollout + scoring loop (PPO and GRPO) — rollout.py / ppo.py / grpo.py
+flowchart TD
+    PROMPTS["prompts (length-bucketed)<br/>encode_prompt + chat_template"]:::io
+
+    subgraph ROLL["rollout.py — generate_with_logprobs (no_grad, no KV cache)"]
+        SAMP["sample token: temperature + top-k/top-p filter"]:::step
+        LP["record FULL-distribution log-prob in fp32<br/>(logits.float() / temp)"]:::num
+        STOP["per-row stop at EOT -> pad + response_mask"]:::step
+        SAMP --> LP --> STOP
+    end
+    PROMPTS --> SAMP
+    STOP --> SEQ["sequences + response_mask"]:::io
+
+    SEQ --> SCORE{"reward source"}:::dec
+    SCORE -->|verifier| VER["reward_gsm8k: +1 correct, +0.2 format, clip[0,1.2]"]:::data
+    SCORE -->|rm| RMOD["RewardModel last-token scalar"]:::data
+
+    SEQ --> OLD["compute_logprobs: old_logp / ref_logp<br/>(teacher-forced recompute, fp32)"]:::num
+
+    VER --> BR{"algorithm"}:::dec
+    RMOD --> BR
+    OLD --> BR
+
+    subgraph PPOB["PPO — ppo.py"]
+        direction TB
+        KLT["per-token reward = -kl_coef*(old-ref)<br/>+ task reward at last response token"]:::step
+        GAE["compute_gae (action frame, terminal after response)"]:::step
+        WH["whiten advantages (masked)"]:::step
+        CLIP1["ppo_policy_loss (clipped surrogate)<br/>+ ppo_value_loss (clipped)"]:::loss
+        KLT --> GAE --> WH --> CLIP1
+    end
+
+    subgraph GRPOB["GRPO — grpo.py (no value net)"]
+        direction TB
+        GRP["group_advantages: (r - group_mean)/(group_std + eps)"]:::step
+        CLIP2["grpo_loss: token-level clipped surrogate<br/>- kl_coef * k3_kl(policy || ref)"]:::loss
+        GRP --> CLIP2
+    end
+
+    BR -->|PPO| KLT
+    BR -->|GRPO| GRP
+
+    CLIP1 --> UPD["AdamW step + grad clip<br/>ppo_epochs over minibatches"]:::model
+    CLIP2 --> UPD
+
+    classDef io fill:#e8d6ff,stroke:#8e44ad,color:#3d1a5a;
+    classDef step fill:#fff3cf,stroke:#d4a106,color:#5a4300;
+    classDef num fill:#ffd6e0,stroke:#c0392b,color:#5a0e1a;
+    classDef data fill:#d6ffd9,stroke:#27ae60,color:#143d1a;
+    classDef loss fill:#ffd9b3,stroke:#e67e22,color:#6b3500;
+    classDef model fill:#ffe8a3,stroke:#d48806,color:#5a3d00;
+    classDef dec fill:#cfe8ff,stroke:#2980b9,color:#0e2f4a;

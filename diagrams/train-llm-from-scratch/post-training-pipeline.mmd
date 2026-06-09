@@ -1,0 +1,31 @@
+%% Full training lifecycle: pretrain -> SFT -> {RM, DPO, GRPO} -> PPO -> eval
+flowchart TD
+    PILE([The Pile shards<br/>.jsonl.zst]):::data --> PREP["data_preprocess.py<br/>tiktoken r50k_base -> flat HDF5 token stream"]:::step
+    PREP --> H5[("pile_train.h5 / pile_dev.h5")]:::ckpt
+    H5 --> PRE{{"pretrain_base.py<br/>~400M base · DDP · bf16 · cosine LR · grad-accum"}}:::model
+    PRE --> BASE[("base_pretrained.pt")]:::ckpt
+
+    BASE --> SFT{{"train_sft.py<br/>prompt-masked CE (sft_loss)<br/>Alpaca · Dolly · GSM8K (packed)"}}:::model
+    SFT --> SFTCK[("sft.pt")]:::ckpt
+
+    SFTCK --> RM{{"train_reward.py<br/>Bradley-Terry -log sigmoid(r_c - r_r)<br/>last-token scalar head"}}:::rl
+    RM --> RMCK[("reward.pt")]:::ckpt
+
+    SFTCK --> DPO{{"train_dpo.py<br/>DPO / ORPO / KTO<br/>frozen ref model"}}:::rl
+    SFTCK --> GRPO{{"train_grpo.py<br/>group-relative adv + k3 KL<br/>verifiable GSM8K reward (RLVR)"}}:::rl
+
+    SFTCK -->|init policy + ref| PPO{{"train_ppo.py<br/>GAE + clipped surrogate + KL-to-ref<br/>shared value head"}}:::rl
+    RMCK -->|reward signal (reward_source=rm)| PPO
+    GVER["rewards/verifiers.py<br/>GSM8K checker (reward_source=verifier)"]:::data --> PPO
+    GVER --> GRPO
+
+    PPO --> EVAL([eval_post_training.py<br/>GSM8K accuracy · chat · inference]):::eval
+    DPO --> EVAL
+    GRPO --> EVAL
+
+    classDef data fill:#d6ffd9,stroke:#27ae60,color:#143d1a;
+    classDef step fill:#fff3cf,stroke:#d4a106,color:#5a4300;
+    classDef model fill:#ffe8a3,stroke:#d48806,color:#5a3d00;
+    classDef rl fill:#ffd9b3,stroke:#e67e22,color:#6b3500;
+    classDef ckpt fill:#eeeeee,stroke:#555,color:#222;
+    classDef eval fill:#e8d6ff,stroke:#8e44ad,color:#3d1a5a;
