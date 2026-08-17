@@ -27,6 +27,10 @@ Each agent has a dedicated HTML page with rendered Mermaid diagrams, tabbed sect
 
 Source `.mmd` files live under `diagrams/<agent>/` so they can be embedded elsewhere or re-rendered.
 
+## Related
+
+- **[Concepts](../concepts/README.md)** — the fundamentals these harnesses sit on top of. Start with [Attention & the KV Cache](../concepts/attention-and-kv-cache.md) for why context compaction, prompt-cache-aware prompt layout, and sub-agent spawning look the way they do.
+
 ## Capabilities Covered (per agent)
 
 1. Harness / runtime architecture

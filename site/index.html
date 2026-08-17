@@ -42,6 +42,7 @@
       <a href="deepagents.html">Deep Agents</a>
       <a href="codex.html">Codex</a>
       <a href="comparison.html">Compare</a>
+      <a href="attention-kv-cache.html">Concepts</a>
     </nav>
   </div>
 </header>
@@ -102,6 +103,22 @@
         <span class="lang">Rust · openai/codex</span>
         <p class="tagline">One Op/EventMsg protocol, five frontends, three-layer OS sandboxes. Claude-Code-compatible hooks. First-class sub-agent mailboxes.</p>
         <a href="codex.html" class="cta">Read deep-dive →</a>
+      </div>
+
+    </div>
+  </section>
+
+  <section>
+    <h2>Concepts — The Fundamentals Underneath</h2>
+    <p style="color: var(--muted); max-width: 760px; margin-top: 0;">Every harness above is making decisions whose cost model comes from the transformer it's talking to. These pages cover the mechanism itself.</p>
+    <div class="agent-grid" style="grid-template-columns: repeat(auto-fit, minmax(280px, 348px));">
+
+      <div class="agent-card">
+        <div class="num">C1</div>
+        <h3>Attention &amp; the KV Cache</h3>
+        <span class="lang">Interactive · live-computed matrices</span>
+        <p class="tagline">Scaled dot-product attention from projections up, then the exact redundancy that makes generation slow — and what GQA, PagedAttention, sliding windows, quantization and MLA do about it.</p>
+        <a href="attention-kv-cache.html" class="cta">Open interactive page →</a>
       </div>
 
     </div>
