@@ -1,0 +1,1982 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Attention &amp; the KV Cache — AI Agent Architecture Series</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="_shared.css">
+  <style>
+/* ============================================================
+   Page-local styles for the attention / KV-cache explainer.
+   Everything chrome-level (surfaces, ink, code, tables, links)
+   comes from _shared.css. This block only adds the interactive
+   widgets — matrices, heatmaps, charts, players — and maps the
+   series colors used by the page's JS onto the site palette.
+   ============================================================ */
+:root{
+  /* Chart series: the site's accent hues stepped into the dark-mode
+     lightness band so they pass CVD + contrast checks as data fills.
+     Validated as a set against the panel surface #111733. */
+  --s1:#5f6fe8;  /* indigo  — from --accent  */
+  --s2:#c97f00;  /* amber   — from --accent-3 */
+  --s3:#1fa094;  /* teal    — from --accent-2 */
+  --s4:#dc4f4f;  /* red     — from --bad      */
+  --crit:var(--bad);
+  --grid:#1e2749;
+  --axis:#2a335c;
+  --ink-2:#d6dcfb;
+}
+
+/* ---------- layout: sticky TOC beside the article ---------- */
+main.concept{max-width:1320px}
+.layout{display:grid;grid-template-columns:216px minmax(0,1fr);gap:0}
+.layout > .toc{
+  position:sticky;top:61px;align-self:start;max-height:calc(100vh - 61px);
+  overflow-y:auto;padding:6px 16px 40px 0;border-right:1px solid var(--border);font-size:13px}
+.layout > .toc a{display:block;color:var(--muted);text-decoration:none;padding:5px 9px;
+  border-radius:6px;border-left:2px solid transparent;margin-bottom:1px}
+.layout > .toc a:hover{background:var(--panel);color:var(--text);text-decoration:none}
+.layout > .toc a.on{color:var(--text);border-left-color:var(--accent);background:var(--panel);font-weight:600}
+.layout > .toc .grp{color:var(--muted);font-size:10.5px;text-transform:uppercase;
+  letter-spacing:.08em;margin:18px 0 6px 9px;font-weight:700;opacity:.8}
+.layout > .article{min-width:0;padding:0 0 40px 32px}
+.layout > .article section{padding:36px 0 4px;margin:0;scroll-margin-top:70px}
+.layout > .article p{max-width:74ch}
+.layout > .article ul,.layout > .article ol{max-width:74ch}
+.layout > .article h2{display:flex;align-items:baseline;gap:10px}
+.layout > .article h2 .num{font-size:12px;color:var(--accent);font-weight:700;
+  font-family:var(--font-mono)}
+hr.rule{border:0;border-top:1px solid var(--border);margin:36px 0 0}
+.lede{font-size:17px;color:var(--muted);max-width:70ch}
+.layout > .article h2.part{font-size:30px;font-weight:800;letter-spacing:-.02em;
+  border-left:0;padding-left:0;margin:12px 0 4px;
+  background:linear-gradient(135deg,var(--text) 0%,var(--accent) 75%);
+  -webkit-background-clip:text;background-clip:text;color:transparent}
+.layout > .article h1.hero{font-size:40px;margin:8px 0 12px}
+@media(max-width:900px){
+  .layout{grid-template-columns:1fr}
+  .layout > .toc{display:none}
+  .layout > .article{padding-left:0}
+}
+
+/* ---------- content blocks ---------- */
+.blk{background:linear-gradient(180deg,var(--panel-2),var(--panel));
+  border:1px solid var(--border);border-radius:12px;padding:18px 20px;margin:18px 0}
+.blk > .ttl{font-size:11px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;
+  color:var(--muted);margin-bottom:12px}
+.note{border-left:3px solid var(--accent);background:rgba(124,140,255,.07);
+  padding:10px 16px;border-radius:0 6px 6px 0;margin:16px 0;color:#d6dcfb;
+  max-width:74ch;font-size:14.5px;line-height:1.6}
+.note.warn{border-left-color:var(--accent-3);background:rgba(245,159,11,.07)}
+.note b{color:var(--accent-2)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+@media(max-width:900px){.grid2,.grid3{grid-template-columns:1fr}}
+
+/* ---------- equations ---------- */
+.eq{background:var(--code-bg);border:1px solid var(--border);border-radius:8px;
+  padding:14px 16px;margin:14px 0;font-family:var(--font-mono);font-size:13px;
+  color:var(--text);overflow-x:auto;line-height:2}
+.eq .dim{color:var(--muted);font-size:12px}
+.eq .hl{color:var(--accent);font-weight:600}
+.eq .hl2{color:var(--accent-3);font-weight:600}
+.eq .hl3{color:var(--accent-2);font-weight:600}
+
+/* ---------- controls ---------- */
+.ctl{display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin-bottom:14px}
+.ctl label{font-size:12px;color:#d6dcfb;display:flex;align-items:center;gap:8px}
+input[type=range]{accent-color:var(--accent);width:150px}
+.blk button,.blk select{font-family:var(--font-sans);font-size:12.5px;background:var(--panel-2);
+  color:var(--text);border:1px solid var(--border);border-radius:7px;padding:6px 12px;cursor:pointer}
+.blk button:hover{border-color:var(--accent)}
+.blk button.pri{background:var(--accent);border-color:var(--accent);color:#0b1020;font-weight:700}
+.blk button.tog.on{background:var(--accent);border-color:var(--accent);color:#0b1020;font-weight:700}
+.val{font-family:var(--font-mono);font-size:12px;color:var(--accent-2);font-weight:600;
+  min-width:42px;display:inline-block}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.chip{font-size:11.5px;font-family:var(--font-mono);padding:4px 9px;border-radius:6px;
+  border:1px solid var(--border);background:var(--panel-2);color:var(--muted);cursor:pointer}
+.chip.on{background:var(--accent);border-color:var(--accent);color:#0b1020;font-weight:700}
+
+/* ---------- matrices & heatmaps ---------- */
+.mx{display:inline-block;vertical-align:top;margin:0 6px 10px 0}
+.mx .cap{font-size:11px;color:var(--muted);margin-bottom:5px;font-family:var(--font-mono)}
+.mx .cap b{color:var(--text);font-family:var(--font-sans);font-size:12px}
+table.m{border-collapse:separate;border-spacing:2px;width:auto;background:none;border:0}
+table.m td{width:46px;height:30px;padding:0;border-bottom:0;text-align:center;
+  font-family:var(--font-mono);font-size:11px;border-radius:4px;position:relative;cursor:default}
+table.m td.lbl{background:none!important;color:var(--muted);width:auto;padding-right:6px;
+  text-align:right;font-size:11px}
+table.m th{font-size:10.5px;color:var(--muted);font-weight:500;font-family:var(--font-mono);
+  padding:0 0 2px;background:none;border-bottom:0}
+table.m td.empty{background:var(--code-bg);color:var(--muted)}
+table.m td.hi{outline:2px solid var(--accent-2);outline-offset:1px;z-index:2}
+table.m td.dimmed{opacity:.22}
+.legend{display:flex;align-items:center;gap:7px;font-size:11px;color:var(--muted);margin-top:8px}
+.legend .ramp{height:9px;width:120px;border-radius:5px;border:1px solid var(--border)}
+td.n{font-family:var(--font-mono);font-variant-numeric:tabular-nums}
+
+/* ---------- tokens, bars, stats ---------- */
+.tok{display:inline-block;padding:3px 9px;border-radius:6px;font-family:var(--font-mono);
+  font-size:12.5px;border:1px solid var(--border);background:var(--panel-2);margin:2px}
+.tok.k{background:var(--s1);border-color:var(--s1);color:#0b1020}
+.tok.new{background:var(--s3);border-color:var(--s3);color:#0b1020;font-weight:700}
+.tok.cached{background:var(--panel-2);border-color:var(--s1);color:#aab4ff}
+.bar-row{display:flex;align-items:center;gap:8px;margin:3px 0;font-size:11.5px}
+.bar-row .nm{flex:none;width:74px;color:var(--muted);font-family:var(--font-mono);text-align:right}
+.bar-row .track{display:block;flex:1;height:16px;background:var(--code-bg);border-radius:4px;
+  overflow:hidden;position:relative;max-width:420px}
+.bar-row .fill{display:block;height:100%;min-width:2px;border-radius:0 4px 4px 0;background:var(--s1)}
+.bar-row .num{flex:none;width:60px;font-family:var(--font-mono);color:var(--text);
+  font-variant-numeric:tabular-nums}
+.stat{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:14px 16px}
+.stat .k{font-size:10.5px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);
+  font-weight:700}
+.stat .v{font-size:26px;font-weight:700;letter-spacing:-.02em;margin-top:4px;line-height:1.1;
+  color:var(--text)}
+.stat .d{font-size:11.5px;color:var(--muted);margin-top:3px}
+.pill{display:inline-block;font-size:10.5px;font-weight:700;letter-spacing:.06em;
+  text-transform:uppercase;padding:3px 8px;border-radius:20px;margin-left:8px}
+.pill.a{background:rgba(95,111,232,.2);color:#9aa6ff}
+.pill.b{background:rgba(201,127,0,.2);color:var(--accent-3)}
+.pill.c{background:rgba(31,160,148,.2);color:var(--accent-2)}
+figcaption{font-size:12px;color:var(--muted);margin-top:8px;max-width:70ch;line-height:1.55}
+svg{display:block;max-width:100%}
+svg text{font-family:var(--font-sans)}
+.tip{position:fixed;pointer-events:none;background:var(--panel-2);border:1px solid var(--border);
+  border-radius:7px;padding:7px 10px;font-size:11.5px;font-family:var(--font-mono);
+  color:var(--text);box-shadow:0 6px 20px rgba(0,0,0,.5);opacity:0;transition:opacity .1s;
+  z-index:99;white-space:pre}
+  </style>
+</head>
+<body>
+<div class="tip" id="tip"></div>
+<header class="site-header">
+  <div class="wrap">
+    <div class="brand"><span class="brand-dot"></span> AI Agent Architecture Series</div>
+    <nav>
+      <a href="index.html">Index</a>
+      <a href="pi.html">Pi</a>
+      <a href="openclaw.html">OpenClaw</a>
+      <a href="hermes.html">Hermes</a>
+      <a href="opencode.html">OpenCode</a>
+      <a href="deepagents.html">Deep Agents</a>
+      <a href="codex.html">Codex</a>
+      <a href="comparison.html">Compare</a>
+      <a href="attention-kv-cache.html" style="color:var(--accent-2)">Concepts</a>
+    </nav>
+  </div>
+</header>
+
+<main class="concept">
+<div class="layout">
+  <nav class="toc">
+    <div class="grp">Part I — Mechanism</div>
+    <a href="#intro">The problem</a>
+    <a href="#qkv">1. Q, K, V</a>
+    <a href="#scores">2. Scores QKᵀ</a>
+    <a href="#scale">3. Why ÷√d<sub>k</sub></a>
+    <a href="#softmax">4. Softmax</a>
+    <a href="#mask">5. Causal mask</a>
+    <a href="#output">6. Weighted sum</a>
+    <a href="#heads">7. Multi-head</a>
+    <a href="#cost">8. What it costs</a>
+    <div class="grp">Part II — The cache</div>
+    <a href="#waste">9. The waste</a>
+    <a href="#kv">10. The KV cache</a>
+    <a href="#phases">11. Prefill vs decode</a>
+    <a href="#memory">12. Cache memory math</a>
+    <div class="grp">Part III — Production</div>
+    <a href="#gqa">13. MQA &amp; GQA</a>
+    <a href="#paged">14. PagedAttention</a>
+    <a href="#window">15. Windows &amp; sinks</a>
+    <a href="#quant">16. KV quantization</a>
+    <a href="#prefix">17. Prefix caching</a>
+    <a href="#mla">18. MLA &amp; the frontier</a>
+    <div class="grp">Wrap-up</div>
+    <a href="#cheat">Cheat sheet</a>
+  </nav>
+  <div class="article">
+<section id="intro">
+<h1 class="hero">Attention, <span style="color:var(--muted);font-weight:400">under the hood</span></h1>
+<p class="lede">Every number in this page is computed live in your browser from one worked
+4-token example — the heatmaps are not pictures, they are the actual matrices. Part&nbsp;I
+builds attention from projections up. Part&nbsp;II shows the exact redundancy that makes
+generation slow, and how the KV cache removes it. Part&nbsp;III is what production systems
+do on top.</p>
+
+<h3>The problem attention solves</h3>
+<p>A sequence model has to turn each token into a representation that depends on
+<em>context</em>. In "the animal didn't cross the street because <b>it</b> was too tired,"
+the vector for <code>it</code> should absorb information from <code>animal</code> — five
+tokens back — and not from <code>street</code>.</p>
+<p>The pre-2017 options both have a structural flaw. A convolution has a
+<strong>fixed window</strong>: information from distance <em>d</em> needs O(<em>d</em>)
+stacked layers to arrive. An RNN has unbounded reach but a
+<strong>sequential bottleneck</strong>: everything must squeeze through one hidden state,
+one timestep at a time, so training can't be parallelized across the sequence.</p>
+<p>Attention takes the third option: let every position look at every other position
+<strong>directly, in one layer, all at once</strong>. Path length between any two tokens
+becomes O(1), and the whole thing is a couple of matrix multiplies — which is exactly
+what a GPU wants.</p>
+
+<div class="blk">
+  <div class="ttl">Information path length — how many hops to connect two tokens</div>
+  <div id="pathviz"></div>
+  <figcaption>Attention pays for that O(1) path with an <em>n×n</em> score matrix. That
+  quadratic cost is the thread running through the rest of this page.</figcaption>
+</div>
+
+<div class="note">
+<b>The running example.</b> Four tokens — <code>The cat sat down</code> — with
+<code>d_model = 6</code> and <code>d_k = d_v = 4</code>. Real models use
+<code>d_model</code> in the thousands, but the arithmetic is identical; only the
+matrices get taller. Hover any cell anywhere on this page to see its exact value.
+</div>
+</section>
+
+<hr class="rule">
+
+<section id="qkv">
+<h2><span class="num">01</span> Query, Key, Value — three views of the same token</h2>
+<p>Attention starts by projecting each token's embedding three times, with three
+learned weight matrices. Same input, three different questions:</p>
+<ul>
+<li><strong>Query</strong> <code>q_i = x_i W_Q</code> — "what am I looking for?"</li>
+<li><strong>Key</strong> <code>k_j = x_j W_K</code> — "what do I advertise about myself?"</li>
+<li><strong>Value</strong> <code>v_j = x_j W_V</code> — "what do I actually hand over if
+you pick me?"</li>
+</ul>
+<p>The soft-dictionary analogy is worth holding onto. A Python dict does
+<code>d[query]</code> by testing the query for <em>exact equality</em> against each key,
+then returning that one key's value. Attention does the same lookup with two changes:
+match strength is a <strong>dot product</strong> instead of equality, and you get back a
+<strong>weighted blend of every value</strong> instead of one. That is the entire
+mechanism — everything below is detail.</p>
+
+<div class="eq">
+X <span class="dim">(n×d_model)</span> · W<sub>Q</sub> <span class="dim">(d_model×d_k)</span> → <span class="hl2">Q</span> <span class="dim">(n×d_k)</span><br>
+X <span class="dim">(n×d_model)</span> · W<sub>K</sub> <span class="dim">(d_model×d_k)</span> → <span class="hl">K</span> <span class="dim">(n×d_k)</span><br>
+X <span class="dim">(n×d_model)</span> · W<sub>V</sub> <span class="dim">(d_model×d_v)</span> → <span class="hl3">V</span> <span class="dim">(n×d_v)</span>
+</div>
+
+<div class="blk">
+  <div class="ttl">Projection — click a token to trace its row through all three</div>
+  <div class="chips" id="qkvchips"></div>
+  <div id="qkvmx"></div>
+  <figcaption>Note that <b>W<sub>Q</sub>, W<sub>K</sub>, W<sub>V</sub> do not depend on
+  position</b> — the same three matrices are applied to every token. All the
+  position-awareness comes from the embeddings (and from RoPE, which rotates q and k by
+  an angle proportional to position before the dot product).</figcaption>
+</div>
+
+<div class="note">
+<b>Why three matrices and not two?</b> Keys and queries live in the matching space;
+values live in the output space. Separating them lets the model learn "tokens that
+<em>match</em> on grammatical role" while "carrying semantic content" — the thing you
+search by and the thing you retrieve need not be the same thing. Fusing Q and K into one
+matrix would force every token to attend most strongly to itself.
+</div>
+</section>
+
+<hr class="rule">
+
+<section id="scores">
+<h2><span class="num">02</span> Scores — every query dotted with every key</h2>
+<p>Now compare each query to each key. The comparison is a dot product: large and
+positive when the two vectors point the same way, negative when they oppose. One matrix
+multiply does all <em>n²</em> of them at once.</p>
+<div class="eq">S = <span class="hl2">Q</span> <span class="hl">K</span><sup>T</sup> &nbsp;&nbsp;<span class="dim">(n×d_k)·(d_k×n) → (n×n)</span>&nbsp;&nbsp;&nbsp; S<sub>ij</sub> = <span class="hl2">q<sub>i</sub></span> · <span class="hl">k<sub>j</sub></span> = Σ<sub>c</sub> <span class="hl2">q<sub>i,c</sub></span><span class="hl">k<sub>j,c</sub></span></div>
+<p><strong>Read the index order carefully, it is the single most common confusion:</strong>
+row <em>i</em> is the token doing the looking, column <em>j</em> is the token being looked
+at. Row <em>i</em> of S is "how much token <em>i</em> cares about each other token."</p>
+
+<div class="blk">
+  <div class="ttl">Dot product explorer — pick a query row and a key row</div>
+  <div class="ctl">
+    <label>query i <select id="dpq"></select></label>
+    <label>key j <select id="dpk"></select></label>
+  </div>
+  <div id="dpviz"></div>
+</div>
+
+<div class="blk">
+  <div class="ttl">The full score matrix S = QKᵀ</div>
+  <div id="smx"></div>
+  <figcaption>Diverging scale — blue is positive (aligned), red is negative (opposed),
+  near-white is orthogonal. Nothing has been normalized yet; these are raw dot products
+  and can be any real number.</figcaption>
+</div>
+</section>
+
+<hr class="rule">
+
+<section id="scale">
+<h2><span class="num">03</span> Why divide by √d<sub>k</sub></h2>
+<p>This is the "scaled" in <em>scaled dot-product attention</em>, and it is not a fudge
+factor — it is a variance argument.</p>
+<p>Suppose the components of q and k are independent with mean 0 and variance 1. Their
+dot product is a sum of <em>d<sub>k</sub></em> such products. Variance adds across
+independent terms, so:</p>
+<div class="eq">
+Var(q·k) = Var(Σ<sub>c=1..d_k</sub> q<sub>c</sub>k<sub>c</sub>) = Σ<sub>c</sub> Var(q<sub>c</sub>k<sub>c</sub>) = <span class="hl">d<sub>k</sub></span>
+&nbsp;&nbsp;⟹&nbsp;&nbsp; std ≈ √d<sub>k</sub>
+</div>
+<p>With <code>d_k = 128</code>, scores routinely land around ±11. Feed ±11 into a softmax
+and you get a distribution that is essentially one-hot: one weight ≈ 1.0, the rest ≈ 0.
+That is bad for two reasons. It destroys the blending that makes attention useful, and —
+worse for training — <strong>softmax gradients vanish when it saturates</strong>. A
+near-one-hot softmax has near-zero Jacobian, so no learning signal flows back into
+W<sub>Q</sub> and W<sub>K</sub>.</p>
+<p>Dividing by √d<sub>k</sub> renormalizes the variance back to 1 regardless of head
+dimension, keeping softmax in its responsive range at initialization.</p>
+
+<div class="blk">
+  <div class="ttl">Drag d<sub>k</sub> and watch the softmax collapse — then turn scaling on</div>
+  <div class="ctl">
+    <label>d<sub>k</sub> <input type="range" id="dkr" min="2" max="512" value="64" step="2">
+      <span class="val" id="dkv">64</span></label>
+    <label><input type="checkbox" id="dksc"> divide by √d<sub>k</sub></label>
+    <button id="dkre">resample</button>
+  </div>
+  <div class="grid2">
+    <div><div class="ttl" style="margin-bottom:8px">Score distribution (8 keys)</div>
+      <div id="dkbars"></div></div>
+    <div><div class="ttl" style="margin-bottom:8px">Resulting softmax weights</div>
+      <div id="dksm"></div></div>
+  </div>
+  <div id="dkstat" style="margin-top:12px"></div>
+</div>
+</section>
+
+<hr class="rule">
+
+<section id="softmax">
+<h2><span class="num">04</span> Softmax — scores become a probability distribution</h2>
+<p>Softmax is applied <strong>along the last axis</strong>, independently per row. Each
+row of the attention matrix comes out non-negative and summing to exactly 1 — token
+<em>i</em> distributes a fixed budget of attention across all tokens.</p>
+<div class="eq">
+A<sub>ij</sub> = softmax<sub>j</sub>(S<sub>ij</sub>/√d<sub>k</sub>) = exp(S<sub>ij</sub>/√d<sub>k</sub>) / Σ<sub>j'</sub> exp(S<sub>ij'</sub>/√d<sub>k</sub>)
+&nbsp;&nbsp;&nbsp;<span class="dim">Σ<sub>j</sub> A<sub>ij</sub> = 1 for every i</span>
+</div>
+<div class="note warn">
+<b>Implementation detail that matters:</b> nobody computes <code>exp(s)</code> directly —
+<code>exp(800)</code> overflows to <code>inf</code>. Every real implementation subtracts
+the row max first: <code>exp(s − max(s)) / Σ exp(s − max(s))</code>. This is algebraically
+identical (the constant cancels top and bottom) but numerically safe, since the largest
+exponent is now exactly 0. FlashAttention's whole trick is doing this
+<em>online</em> — updating a running max and running sum tile by tile so the full n×n
+matrix never has to exist in memory.
+</div>
+
+<div class="blk">
+  <div class="ttl">Row-wise softmax — the same row, before and after</div>
+  <div class="chips" id="smchips"></div>
+  <div class="grid2">
+    <div><div class="ttl" style="margin-bottom:8px">Scaled scores (any sign)</div><div id="smin"></div></div>
+    <div><div class="ttl" style="margin-bottom:8px">After softmax (sums to 1)</div><div id="smout"></div></div>
+  </div>
+</div>
+</section>
+
+<hr class="rule">
+
+<section id="mask">
+<h2><span class="num">05</span> The causal mask — no peeking at the future</h2>
+<p>A decoder-only language model is trained to predict token <em>t+1</em> from tokens
+<em>1..t</em>. If position <em>t</em> could attend to position <em>t+1</em>, the answer
+would be in the input and the model would learn nothing. So we forbid it.</p>
+<p>The mask is applied to the scores <strong>before</strong> softmax, by setting the
+upper triangle to −∞. Since <code>exp(−∞) = 0</code>, those positions get exactly zero
+weight, and — crucially — the surviving weights still renormalize to sum to 1.</p>
+<div class="eq">
+S'<sub>ij</sub> = S<sub>ij</sub> if j ≤ i, else <span class="hl2">−∞</span>
+&nbsp;&nbsp;&nbsp;<span class="dim">(in code: a large negative like −1e9, or −inf in fp32)</span>
+</div>
+<div class="note">
+<b>Why mask before softmax rather than zero out after?</b> Zeroing after softmax would
+leave the row summing to less than 1 — you'd have to renormalize by hand, and the
+gradients would be wrong. Masking pre-softmax makes the normalizer itself only ever
+see legal positions.
+</div>
+
+<div class="blk">
+  <div class="ttl">Toggle the mask and watch the rows renormalize</div>
+  <div class="ctl">
+    <button class="tog on" id="mkbtn">causal mask: ON</button>
+    <span style="font-size:12px;color:var(--muted)">every row still sums to 1.000</span>
+  </div>
+  <div id="mkmx"></div>
+</div>
+<figcaption style="margin-top:-6px">This triangular shape is the reason the KV cache
+works at all. Row <em>i</em> depends only on columns ≤ <em>i</em>, so adding a new token
+<strong>appends a row</strong> and never disturbs the rows above it. Everything already
+computed stays valid forever.</figcaption>
+</section>
+
+<hr class="rule">
+
+<section id="output">
+<h2><span class="num">06</span> The output — a weighted average of values</h2>
+<p>Last step. Each output row is the attention-weighted sum of all value vectors:</p>
+<div class="eq">
+out<sub>i</sub> = Σ<sub>j</sub> A<sub>ij</sub> · <span class="hl3">v<sub>j</sub></span>
+&nbsp;&nbsp;&nbsp;or all at once&nbsp;&nbsp;&nbsp;
+Out = <span class="hl">A</span><span class="hl3">V</span> <span class="dim">(n×n)·(n×d_v) → (n×d_v)</span>
+</div>
+<p>Because the weights are non-negative and sum to 1, each output vector lies in the
+<em>convex hull</em> of the value vectors. Attention cannot invent new content — it can
+only mix what the values already carry. That mixing is the entire information-routing
+operation of a transformer; the MLP layers that follow do the per-token nonlinear
+transformation.</p>
+
+<div class="blk">
+  <div class="ttl">Build an output row, one contribution at a time</div>
+  <div class="chips" id="ochips"></div>
+  <div id="oviz"></div>
+</div>
+
+<div class="eq" style="line-height:2.2">
+<span class="dim">// the whole mechanism, in one line</span><br>
+Attention(<span class="hl2">Q</span>,<span class="hl">K</span>,<span class="hl3">V</span>) = softmax( <span class="hl2">Q</span><span class="hl">K</span><sup>T</sup> / √d<sub>k</sub> + M ) <span class="hl3">V</span>
+</div>
+</section>
+
+<hr class="rule">
+
+<section id="heads">
+<h2><span class="num">07</span> Multi-head — many relationships at once</h2>
+<p>One attention head produces one weighted average, which means one notion of
+"relevant." But a token relates to its context in several ways simultaneously: syntactic
+agreement, coreference, positional adjacency, topic. A single softmax has to pick.</p>
+<p>The fix is embarrassingly simple. Instead of one attention over
+<code>d_model = 4096</code>, run <code>h = 32</code> attentions over
+<code>d_head = 128</code> each, in parallel, then concatenate and mix:</p>
+<div class="eq">
+head<sub>i</sub> = Attention(XW<sub>Q</sub><sup>i</sup>, XW<sub>K</sub><sup>i</sup>, XW<sub>V</sub><sup>i</sup>) <span class="dim">(n×d_head)</span><br>
+MHA(X) = Concat(head<sub>1</sub>, …, head<sub>h</sub>) · W<sub>O</sub> <span class="dim">(n×h·d_head)·(h·d_head×d_model)</span><br>
+<span class="dim">with d_head = d_model / h, total parameter count is unchanged</span>
+</div>
+<p>The cost is <em>free</em> in parameters — the projection matrices are the same total
+size, just reshaped. In practice it's a single big projection followed by a reshape into
+<code>(batch, heads, seq, d_head)</code>, so it's also free in kernel launches.</p>
+
+<div class="blk">
+  <div class="ttl">One big projection, viewed as h heads</div>
+  <div id="headsplit"></div>
+</div>
+
+<div class="blk">
+  <div class="ttl">What heads actually learn — canonical patterns found in trained models</div>
+  <div id="headgal"></div>
+  <figcaption>Stylized but real families. <b>Previous-token</b> and <b>induction</b> heads
+  are the two components of the induction circuit that gives transformers in-context
+  learning: the previous-token head at layer L writes "what came before me" into each
+  position, and the induction head at layer L+1 uses that to find where the current token
+  appeared earlier and copy what followed it. <b>Attention-sink</b> heads dump most of
+  their weight on the first token — a "do nothing this layer" no-op, since softmax forces
+  the row to sum to 1 even when nothing is relevant. That quirk turns out to matter a lot
+  in §15.</figcaption>
+</div>
+</section>
+
+<hr class="rule">
+
+<section id="cost">
+<h2><span class="num">08</span> What attention costs</h2>
+<p>Per layer, for sequence length <em>n</em> and model width <em>d</em>:</p>
+<table class="data">
+<tr><th>Step</th><th>Shape</th><th>FLOPs</th><th>Scaling</th></tr>
+<tr><td>Q,K,V projections</td><td class="n">(n×d)·(d×d) ×3</td><td class="n">6nd²</td><td>linear in n</td></tr>
+<tr><td>QKᵀ scores</td><td class="n">(n×d)·(d×n)</td><td class="n">2n²d</td><td><b>quadratic in n</b></td></tr>
+<tr><td>softmax</td><td class="n">(n×n)</td><td class="n">~5n²</td><td>quadratic, memory-bound</td></tr>
+<tr><td>A·V</td><td class="n">(n×n)·(n×d)</td><td class="n">2n²d</td><td><b>quadratic in n</b></td></tr>
+<tr><td>output projection</td><td class="n">(n×d)·(d×d)</td><td class="n">2nd²</td><td>linear in n</td></tr>
+</table>
+<p>Total ≈ <code>8nd² + 4n²d</code>. The crossover — where the quadratic term overtakes
+the linear one — is at <code>n = 2d</code>. For a model with <code>d = 4096</code>, that's
+around 8k tokens: below it you're dominated by the projections, above it by the score
+matrix.</p>
+
+<div class="blk">
+  <div class="ttl">Where the FLOPs go as context grows</div>
+  <div class="ctl"><label>d_model <select id="cd">
+    <option>1024</option><option>2048</option><option selected>4096</option>
+    <option>8192</option></select></label></div>
+  <div id="costchart"></div>
+</div>
+<div class="note">
+<b>Memory is the sharper problem.</b> A naive implementation materializes the n×n score
+matrix. At n = 32k, one head one layer in fp16 is 2 GB — times 32 heads times 80 layers
+is absurd. <b>FlashAttention</b> solves this by never materializing it: it tiles Q, K, V
+into SRAM-sized blocks and keeps a running softmax max and sum, computing the output in
+one fused pass with O(n) memory. Note this is a <em>compute-time</em> optimization for
+processing a whole sequence — it is orthogonal to the KV cache, which is a
+<em>generation-time</em> optimization. Production systems use both.
+</div>
+</section>
+<hr class="rule">
+
+<section id="waste">
+<h2 class="part">Part II — The cache</h2>
+<h2><span class="num">09</span> The waste: what naive generation actually does</h2>
+<p>Training and generation are different beasts. In training you have the whole sequence
+and run one forward pass — the triangular attention matrix is computed once, in parallel.
+Generation is autoregressive: you produce one token, append it, and run again.</p>
+<p>Run naively, that means at step <em>t</em> you feed the model all <em>t</em> tokens and
+recompute the entire <em>t×t</em> attention matrix — even though <em>t−1</em> of those
+rows are bit-for-bit identical to what you computed last step.</p>
+
+<div class="blk">
+  <div class="ttl">Naive generation — press step and watch the recompute</div>
+  <div class="ctl">
+    <button class="pri" id="nvstep">step ▸</button>
+    <button id="nvauto">auto-play</button>
+    <button id="nvreset">reset</button>
+  </div>
+  <div id="nvviz"></div>
+</div>
+
+<p>The pattern in that grid is the whole point. <strong>Only the bottom row is new.</strong>
+Everything shaded grey was computed on a previous step, and because of the causal mask it
+cannot have changed — row <em>i</em> never depends on anything after position <em>i</em>.</p>
+<p>Sum the work across a full generation of <em>N</em> tokens. Naive attention does
+Σ<sub>t=1..N</sub> O(t²d) = <strong>O(N³d)</strong>. The useful work is
+Σ<sub>t</sub> O(td) = <strong>O(N²d)</strong>. Every recomputed row is pure waste.</p>
+<div id="wastestats" class="grid3" style="margin:16px 0"></div>
+</section>
+
+<hr class="rule">
+
+<section id="kv">
+<h2><span class="num">10</span> The KV cache</h2>
+<p>The fix follows directly. At decode step <em>t</em> you only need <strong>one</strong>
+output vector — the one for the token you're about to predict from. That's the last row
+of the attention matrix:</p>
+<div class="eq">
+out<sub>t</sub> = softmax( <span class="hl2">q<sub>t</sub></span> <span class="hl">K<sub>1:t</sub></span><sup>T</sup> / √d<sub>k</sub> ) <span class="hl3">V<sub>1:t</sub></span>
+&nbsp;&nbsp;<span class="dim">(1×d)·(d×t) → (1×t), then (1×t)·(t×d) → (1×d)</span>
+</div>
+<p>Read what that expression needs:</p>
+<ul>
+<li><span class="pill b">Q</span> only <strong>q<sub>t</sub></strong>, a single vector for
+the single new token. Old queries appear nowhere — their outputs are already emitted and
+frozen. <strong>Nothing about Q is worth caching.</strong></li>
+<li><span class="pill a">K</span> <strong>all</strong> keys, <code>k₁…k_t</code>. Every
+past token is a candidate to attend to.</li>
+<li><span class="pill c">V</span> <strong>all</strong> values, <code>v₁…v_t</code>. Same
+reason.</li>
+</ul>
+<p>And here is the property that makes caching sound: <strong>k<sub>j</sub> and
+v<sub>j</sub> are functions of x<sub>j</sub> alone.</strong> They're a linear projection
+of one token's embedding — no dependence on anything after position <em>j</em>. So once
+computed, they are permanently correct. Store them. Never recompute them.</p>
+
+<div class="note">
+<b>The asymmetry in one sentence:</b> queries are consumed the step they're made, keys and
+values are consulted on every subsequent step — so you cache K and V, and that is why it's
+called the KV cache and not the QKV cache.
+</div>
+
+<div class="blk">
+  <div class="ttl">Cached generation — same steps, side by side with naive</div>
+  <div class="ctl">
+    <button class="pri" id="kvstep">step ▸</button>
+    <button id="kvauto">auto-play</button>
+    <button id="kvreset">reset</button>
+  </div>
+  <div id="kvviz"></div>
+</div>
+
+<h3>What changes in the code</h3>
+<div class="eq" style="line-height:1.75;font-size:12.5px">
+<span class="dim"># ---- without cache: O(N³) total ----</span><br>
+for step in range(N):<br>
+&nbsp;&nbsp;&nbsp;&nbsp;q, k, v = proj(x[:, :t])&nbsp;&nbsp;&nbsp;<span class="dim"># (b, t, d) — recompute ALL t keys/values</span><br>
+&nbsp;&nbsp;&nbsp;&nbsp;out = attn(q, k, v)&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="dim"># (b, t, d) — t×t matrix, discard all but last row</span><br>
+&nbsp;&nbsp;&nbsp;&nbsp;x = cat(x, sample(out[:, -1]))<br><br>
+<span class="dim"># ---- with cache: O(N²) total ----</span><br>
+K, V = prefill(prompt)&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="dim"># (b, h, n_prompt, d_head)</span><br>
+for step in range(N):<br>
+&nbsp;&nbsp;&nbsp;&nbsp;q, k, v = proj(x_new)&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="dim"># (b, 1, d) — ONE token only</span><br>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="hl">K = cat(K, k, dim=2)</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="dim"># append, don't recompute</span><br>
+&nbsp;&nbsp;&nbsp;&nbsp;<span class="hl">V = cat(V, v, dim=2)</span><br>
+&nbsp;&nbsp;&nbsp;&nbsp;out = attn(q, K, V)&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="dim"># (b, 1, d) — 1×t scores, one row</span><br>
+&nbsp;&nbsp;&nbsp;&nbsp;x_new = sample(out)
+</div>
+<div class="note warn">
+<b>The trade you just made.</b> The cache converts a compute problem into a memory
+problem. You stopped doing O(N³) FLOPs — and started holding a tensor that grows linearly
+with every token generated, forever. On modern hardware that is a very good trade, because
+GPUs have far more FLOPs than bandwidth. But it means the binding constraint on serving
+long contexts is now <b>KV cache size</b>, which is what all of Part III is about.
+</div>
+</section>
+
+<hr class="rule">
+
+<section id="phases">
+<h2><span class="num">11</span> Prefill vs. decode — two completely different workloads</h2>
+<p>With a cache, inference splits into two phases with opposite performance
+characteristics. Conflating them is the most common source of confusion about LLM serving
+costs.</p>
+
+<div class="blk">
+  <div class="ttl">The two phases</div>
+  <div id="phaseviz"></div>
+</div>
+
+<table class="data">
+<tr><th></th><th>Prefill</th><th>Decode</th></tr>
+<tr><td>Processes</td><td>the whole prompt, all n tokens at once</td><td>one token per step</td></tr>
+<tr><td>Cache</td><td>writes n entries</td><td>reads all, appends 1</td></tr>
+<tr><td>Matmul shape</td><td class="n">(n×d)·(d×d) — big GEMM</td><td class="n">(1×d)·(d×d) — GEMV</td></tr>
+<tr><td>Arithmetic intensity</td><td>high — ~2n FLOPs per weight byte</td><td>~2 FLOPs per weight byte</td></tr>
+<tr><td>Bottleneck</td><td><b>compute-bound</b> (tensor cores saturated)</td><td><b>memory-bandwidth-bound</b></td></tr>
+<tr><td>Latency metric</td><td>TTFT — time to first token</td><td>TPOT / ITL — time per output token</td></tr>
+<tr><td>Scales with</td><td>prompt length (quadratically in attention)</td><td>output length × context length</td></tr>
+<tr><td>Batching helps?</td><td>marginally — already saturated</td><td><b>enormously</b> — reuses weight reads</td></tr>
+</table>
+
+<div class="note">
+<b>Why decode is memory-bound, concretely.</b> To generate one token, the GPU must read
+every model weight from HBM — 140 GB for a 70B model in fp16 — and does only ~2 FLOPs per
+weight it reads. An H100 offers ~3.4 TB/s of bandwidth and ~1000 TFLOP/s of fp16 compute,
+a ratio of roughly 300 FLOPs per byte. At an arithmetic intensity of 2, decode uses well
+under 1% of the available compute. <b>The tensor cores sit idle waiting on memory.</b>
+</div>
+<p>This one fact explains most of modern serving architecture. If you're bandwidth-bound
+reading weights, the fix is to <strong>amortize each weight read across many
+sequences</strong> — that's continuous batching, and it's why throughput scales almost
+linearly with batch size until the KV cache runs out of room. It's also why
+<strong>prefill and decode are increasingly run on separate GPU pools</strong>
+(disaggregated serving): one workload wants compute, the other wants bandwidth and
+capacity, and interleaving them on the same device means a long prefill stalls everyone
+else's decode.</p>
+
+<div class="blk">
+  <div class="ttl">Roofline — where each phase sits</div>
+  <div id="roofline"></div>
+  <figcaption>Arithmetic intensity (FLOPs per byte of memory traffic) on the x-axis. Below
+  the ridge point you are bandwidth-limited and adding compute buys nothing; the only way
+  right is to move less memory or reuse each byte more. Batching moves decode right.</figcaption>
+</div>
+</section>
+
+<hr class="rule">
+
+<section id="memory">
+<h2><span class="num">12</span> How big does the cache get?</h2>
+<p>The formula has no surprises in it, which is exactly why it hurts:</p>
+<div class="eq" style="font-size:15px">
+bytes = <span class="hl2">2</span> × L × H<sub>kv</sub> × d<sub>head</sub> × n × B × bytes/elem<br>
+<span class="dim">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;↑ one for K, one for V &nbsp;&nbsp; L = layers &nbsp; H_kv = KV heads &nbsp; n = context &nbsp; B = batch</span>
+</div>
+<p>Every factor multiplies. Doubling context doubles it; doubling batch doubles it. And
+unlike model weights — which are a fixed cost paid once — <strong>the cache is per
+sequence and grows with every token generated</strong>.</p>
+
+<div class="blk">
+  <div class="ttl">KV cache calculator — real model configs</div>
+  <div class="ctl">
+    <label>model <select id="mm"></select></label>
+    <label>context <input type="range" id="mn" min="1024" max="131072" value="8192" step="1024">
+      <span class="val" id="mnv">8192</span></label>
+    <label>batch <input type="range" id="mb" min="1" max="128" value="1" step="1">
+      <span class="val" id="mbv">1</span></label>
+    <label>dtype <select id="mdt">
+      <option value="2">fp16 / bf16 (2B)</option>
+      <option value="1">int8 (1B)</option>
+      <option value="0.5">int4 (0.5B)</option>
+      <option value="4">fp32 (4B)</option></select></label>
+  </div>
+  <div class="grid3" id="mstats"></div>
+  <div id="mchart" style="margin-top:16px"></div>
+  <div id="mnote" class="note" style="margin-bottom:0"></div>
+</div>
+
+<div class="blk">
+  <div class="ttl">Cache growth vs. context length, by architecture</div>
+  <div id="growthchart"></div>
+  <figcaption>All lines are linear in context — the differences are entirely in the slope,
+  set by L × H<sub>kv</sub> × d<sub>head</sub>. That slope is the number every technique in
+  Part III attacks.</figcaption>
+</div>
+
+<div class="note warn">
+<b>The serving constraint, stated plainly.</b> An 80 GB H100 holding a 70B model in fp16
+has ~140 GB of weights — so it's already two GPUs — and whatever is left over is the
+entire budget for KV cache. Divide leftover memory by per-sequence cache size and you get
+your maximum concurrent sequences. That number <em>is</em> your throughput ceiling.
+Everything in Part III exists to raise it.
+</div>
+</section>
+<hr class="rule">
+
+<section id="gqa">
+<h2 class="part">Part III — What production systems do</h2>
+<p class="lede">Everything below attacks one of four factors in the cache formula: the
+number of KV heads, how the memory is allocated, how many tokens you keep, or how many
+bits each element uses.</p>
+
+<h2><span class="num">13</span> MQA and GQA — fewer KV heads</h2>
+<p>The observation is that queries and keys don't have to come in matched pairs. Nothing
+in the math requires head <em>i</em>'s query to use head <em>i</em>'s key — you can have
+32 query heads share 8 key/value heads. The cache shrinks by exactly the sharing factor,
+and only the K/V projections lose parameters.</p>
+<ul>
+<li><strong>MHA</strong> — <code>H_kv = H_q</code>. Original transformer. Best quality,
+worst cache.</li>
+<li><strong>MQA</strong> — <code>H_kv = 1</code>. All query heads share one K and one V.
+Cache shrinks by <code>H_q</code>× — often 32–96×. Measurable quality loss and training
+instability at scale.</li>
+<li><strong>GQA</strong> — <code>H_kv = g</code>, typically 8. Query heads are split into
+<em>g</em> groups; each group shares a KV head. Quality close to MHA, cache close to MQA.
+<strong>This is what essentially every modern open model ships.</strong></li>
+</ul>
+
+<div class="blk">
+  <div class="ttl">Head-sharing structure — drag the group count</div>
+  <div class="ctl">
+    <label>query heads <span class="val" id="ghqv">8</span></label>
+    <label>KV heads <input type="range" id="ghg" min="1" max="8" value="2" step="1">
+      <span class="val" id="ghgv">2</span></label>
+  </div>
+  <div id="gqaviz"></div>
+  <div id="gqastat" class="grid3" style="margin-top:14px"></div>
+</div>
+<div class="note">
+<b>Why GQA barely costs quality.</b> Attention heads in trained models are highly
+redundant — many learn near-identical patterns, and heads within a layer cluster into a
+few functional families. Sharing keys and values within a cluster loses little, because
+each head still has its <em>own query</em> projection: heads in a group can still ask
+different questions of the same shared key space. Uptraining an MHA checkpoint into GQA
+takes roughly 5% of original pretraining compute.
+</div>
+</section>
+
+<hr class="rule">
+
+<section id="paged">
+<h2><span class="num">14</span> PagedAttention — stop pre-allocating</h2>
+<p>This one isn't about making the cache smaller. It's about not wasting the memory you
+already allocated.</p>
+<p>The naive serving approach reserves a contiguous slab per sequence sized for the
+<em>maximum</em> possible length, because the cache has to grow and you can't have it
+colliding with a neighbor. If your max is 4096 and the request generates 200 tokens, 95%
+of that slab is dead. Three separate wastes stack up:</p>
+<ul>
+<li><strong>Internal fragmentation</strong> — reserved-but-unused space inside a
+sequence's slab, the big one.</li>
+<li><strong>External fragmentation</strong> — gaps between slabs too small for a new
+request.</li>
+<li><strong>Reservation waste</strong> — space held for future tokens of a live request
+that isn't usable by anyone else right now.</li>
+</ul>
+<p>The vLLM paper measured real systems keeping only <strong>20–40% of their KV memory in
+useful tokens</strong>. The fix is the oldest idea in operating systems:
+<strong>virtual memory</strong>. Chop the cache into fixed-size <em>blocks</em> (typically
+16 tokens), let a sequence's logical token positions map to arbitrary physical blocks
+through a per-sequence <em>block table</em>, and allocate blocks on demand.</p>
+
+<div class="blk">
+  <div class="ttl">Contiguous allocation vs. paged blocks</div>
+  <div class="ctl"><button class="tog" id="pgbtn">mode: contiguous</button></div>
+  <div id="pagedviz"></div>
+  <div id="pagedstat" class="grid3" style="margin-top:14px"></div>
+</div>
+
+<p>Waste drops to at most one partly-filled block per sequence — <strong>under 4%</strong>.
+And the indirection buys something the contiguous layout can't do at all:
+<strong>blocks can be shared between sequences</strong> via reference counting. Parallel
+samples from one prompt, or beam search branches, point their block tables at the same
+physical prompt blocks. Copy-on-write when one diverges. That's 2–4× more concurrent
+sequences on identical hardware, which is where vLLM's throughput numbers come from.</p>
+<div class="blk">
+  <div class="ttl">Block sharing — three samples from one prompt</div>
+  <div id="shareviz"></div>
+</div>
+</section>
+
+<hr class="rule">
+
+<section id="window">
+<h2><span class="num">15</span> Sliding windows and attention sinks</h2>
+<p>Different angle: if the cache is linear in tokens kept, keep fewer tokens.</p>
+<p><strong>Sliding window attention</strong> caps each token's view at the last <em>w</em>
+positions. The cache stops growing once it hits <em>w</em> — <code>O(w)</code> instead of
+<code>O(n)</code>, constant memory for unbounded streams. Information still propagates
+further than <em>w</em>, because stacking <em>L</em> layers gives an effective receptive
+field of <code>L × w</code> — the same argument as a stack of convolutions. Mistral 7B
+used w = 4096 across 32 layers for a ~131k effective field.</p>
+<p>But naively truncating a pretrained model's cache destroys it — perplexity explodes the
+moment the first tokens get evicted. The <strong>StreamingLLM</strong> finding explains
+why, and it comes straight back to the softmax property from §4.</p>
+<div class="note">
+<b>Attention sinks.</b> Softmax forces every row to sum to 1. When a head has nothing
+relevant to attend to, it still has to put its weight <em>somewhere</em> — and models
+learn to dump it on the first few tokens, which every position can see. Those tokens
+become a no-op drain. Evict them and all that displaced weight redistributes onto real
+tokens, corrupting the representation. The fix is nearly free: <b>keep the first ~4 tokens
+pinned permanently</b>, slide the window over everything else. That alone restores stable
+perplexity over millions of tokens.
+</div>
+
+<div class="blk">
+  <div class="ttl">Mask patterns — what each variant actually attends to</div>
+  <div class="chips" id="wchips"></div>
+  <div id="wviz"></div>
+  <div id="wstat" style="margin-top:12px"></div>
+</div>
+<p>Production models rarely go all-in on one pattern. <strong>Interleaving</strong> is the
+norm: Gemma 2 alternates local-window and full-attention layers 1:1, later Gemma versions
+push to 5:1. You get most of the memory saving from the local layers while the sparse
+global layers preserve true long-range retrieval.</p>
+<p>The <strong>eviction</strong> family is the adaptive cousin — instead of a fixed
+geometric rule, score cached tokens and drop the least useful. H2O uses accumulated
+attention mass ("heavy hitters"); SnapKV clusters by what the end of the prompt attends
+to; others use L2 norm. Typical result is 20% of the cache retained with small quality
+loss on summarization-style tasks. The caveat is real: an evicted token is
+<em>gone</em>, so these degrade on needle-in-a-haystack retrieval where the needle might
+be anything.</p>
+</section>
+
+<hr class="rule">
+
+<section id="quant">
+<h2><span class="num">16</span> Quantizing the cache</h2>
+<p>The last factor in the formula is bytes per element. fp16 → int8 halves the cache;
+int4 quarters it. Since decode is memory-bandwidth-bound, this cuts latency too — you're
+literally moving fewer bytes per step.</p>
+<p>The interesting part is that <strong>K and V need different treatment</strong>, and
+this is not a tuning detail — it falls out of what happens downstream:</p>
+<ul>
+<li><strong>Keys</strong> have strong <em>per-channel</em> outliers: specific dimensions
+carry consistently huge magnitudes across all tokens. Quantize a key tensor per-token and
+one outlier channel blows out the scale for the whole vector. Keys want
+<strong>per-channel</strong> quantization. They're also more sensitive overall, because
+key error feeds into a softmax that amplifies it exponentially.</li>
+<li><strong>Values</strong> have no such structure and are only ever used in a weighted
+<em>average</em>, which averages errors down rather than amplifying them.
+<strong>Per-token</strong> quantization is fine, and V tolerates lower precision than K.</li>
+</ul>
+<p>Hence the common asymmetric configuration: <strong>K in int8 per-channel, V in int4
+per-token</strong>. KIVI reports near-lossless 2-bit under this split. Practical caveat —
+dequantization costs cycles, so the win only materializes when you're genuinely
+bandwidth-bound (large batch, long context). At batch 1 it can be a wash.</p>
+
+<div class="blk">
+  <div class="ttl">Precision vs. cache size vs. quality</div>
+  <div id="quantviz"></div>
+</div>
+</section>
+
+<hr class="rule">
+
+<section id="prefix">
+<h2><span class="num">17</span> Prefix caching — don't prefill the same tokens twice</h2>
+<p>Everything so far shrinks the cache. This one avoids <em>building</em> it.</p>
+<p>Real traffic is enormously repetitive at the front. A system prompt, a few-shot block,
+a RAG document, a long chat history that grows by one turn — the leading tokens are
+byte-identical across thousands of requests. And because of the causal mask, the K/V for
+a prefix depend only on that prefix. <strong>Same prefix ⟹ same K/V, always.</strong> So
+hash it, store it, and reuse it.</p>
+<div class="blk">
+  <div class="ttl">Radix tree of cached prefixes — three requests sharing a system prompt</div>
+  <div id="prefixviz"></div>
+  <figcaption>SGLang's RadixAttention keeps prefixes in a radix tree with LRU eviction, so
+  sharing is automatic and doesn't need the caller to declare anything. vLLM does the same
+  thing by hashing block contents and reference-counting physical blocks.</figcaption>
+</div>
+<p>The payoff lands on <strong>TTFT</strong>, the metric users feel first. Prefill is
+compute-bound and quadratic in prompt length, so skipping 2000 cached tokens of a 2100-
+token prompt can cut time-to-first-token by an order of magnitude. Multi-turn chat is the
+best case: turn <em>k</em> re-uses the entire turn <em>k−1</em> prefix for free.</p>
+<div class="note warn">
+<b>Prefix caching is exact-prefix-match only.</b> Change one character at position 3 and
+every block after it is invalidated. This has a concrete design consequence: put your
+<em>stable</em> content first — system prompt, tool definitions, few-shot examples,
+retrieved documents — and the <em>variable</em> content last. A timestamp at the top of
+your system prompt silently destroys your cache hit rate.
+</div>
+</section>
+
+<hr class="rule">
+
+<section id="mla">
+<h2><span class="num">18</span> MLA and where this is heading</h2>
+<p>GQA shrinks the cache by giving heads fewer distinct K/V. <strong>Multi-head Latent
+Attention</strong> asks a sharper question: why cache K and V at all, when you could cache
+a compressed thing you can reconstruct them from?</p>
+<p>MLA projects each token down to a low-rank <em>latent</em> vector <code>c_t</code> and
+caches only that. K and V for every head are reconstructed by up-projection at attention
+time. The up-projection matrices are static weights, so they cost no per-token memory —
+and the trick that makes it fast is that the up-projections can be <em>absorbed</em>
+into W<sub>Q</sub> and W<sub>O</sub> algebraically, so you never explicitly materialize
+full K and V during decode.</p>
+<div class="eq">
+c<sub>t</sub> = x<sub>t</sub> W<sup>DKV</sup> <span class="dim">(d_model → 512)</span> &nbsp;&nbsp;&nbsp; k<sub>t</sub><sup>C</sup> = c<sub>t</sub>W<sup>UK</sup>, &nbsp; v<sub>t</sub><sup>C</sup> = c<sub>t</sub>W<sup>UV</sup><br>
+<span class="dim">cache per token per layer = 512 (latent) + 64 (decoupled RoPE key) = <b>576 elements</b></span>
+</div>
+<p>Compare that to GQA with 8 KV heads × 128 dims × 2 tensors = 2048 elements per token
+per layer. MLA is ~3.5× smaller <em>again</em>, and DeepSeek reports it matching or beating
+MHA quality — unusual for a compression technique, and attributed to the low-rank
+bottleneck acting as a regularizer.</p>
+<p>The wrinkle is RoPE. Rotary embeddings are position-dependent, which breaks the matrix
+absorption trick — you can't fold a position-varying rotation into a static weight. MLA's
+answer is a <strong>decoupled</strong> design: a small extra 64-dim per-token key carries
+RoPE separately, concatenated onto the reconstructed content key.</p>
+
+<div class="blk">
+  <div class="ttl">Cache per token per layer — the whole progression</div>
+  <div id="mlaviz"></div>
+</div>
+
+<h3>Where it's going</h3>
+<ul>
+<li><strong>Cross-layer sharing</strong> — adjacent layers' KV are highly correlated;
+sharing them across layer groups multiplies the saving by another 2–6×.</li>
+<li><strong>Hybrid attention/SSM stacks</strong> — Mamba-style layers carry a
+<em>constant-size</em> recurrent state instead of a growing cache; interleaving a few
+attention layers among many SSM layers keeps exact recall where it's needed and flattens
+the memory curve everywhere else.</li>
+<li><strong>Offloading and disaggregation</strong> — cold cache lives in CPU RAM or NVMe
+and streams back on hit; prefill and decode run on separate GPU pools sized to their
+different bottlenecks.</li>
+<li><strong>Sparse attention at decode</strong> — retrieve only the top-<em>k</em> most
+relevant cached blocks per query instead of scanning all of them, making the read
+sublinear in context.</li>
+</ul>
+</section>
+
+<hr class="rule">
+
+<section id="cheat">
+<h2><span class="num">★</span> Cheat sheet</h2>
+<h3>The mechanism</h3>
+<div class="eq" style="line-height:2.2">
+Attention(Q,K,V) = softmax( QK<sup>T</sup>/√d<sub>k</sub> + M ) V<br>
+<span class="dim">Q=XW_Q, K=XW_K, V=XW_V · M is 0 below diagonal, −∞ above · softmax rowwise</span><br>
+<span class="dim">cost 8nd² + 4n²d per layer · crossover to quadratic at n = 2d</span>
+</div>
+<h3>The cache</h3>
+<div class="eq" style="line-height:2.2">
+bytes = 2 · L · H<sub>kv</sub> · d<sub>head</sub> · n · B · sizeof(dtype)<br>
+<span class="dim">cache K and V (functions of x_j alone, permanently valid) · never cache Q</span><br>
+<span class="dim">without cache O(N³d) to generate N tokens · with cache O(N²d)</span>
+</div>
+<h3>Every technique, and which factor it attacks</h3>
+<table class="data">
+<tr><th>Technique</th><th>Attacks</th><th>Typical saving</th><th>Cost</th></tr>
+<tr><td>KV cache</td><td>redundant compute</td><td class="n">O(N³)→O(N²)</td><td>memory grows with n</td></tr>
+<tr><td>GQA</td><td>H<sub>kv</sub></td><td class="n">4–8×</td><td>slight quality loss</td></tr>
+<tr><td>MQA</td><td>H<sub>kv</sub></td><td class="n">32–96×</td><td>real quality loss, instability</td></tr>
+<tr><td>MLA</td><td>H<sub>kv</sub>·d<sub>head</sub></td><td class="n">~3.5× over GQA</td><td>architectural, needs pretraining</td></tr>
+<tr><td>PagedAttention</td><td>allocation waste</td><td class="n">2–4× more sequences</td><td>indirection overhead</td></tr>
+<tr><td>Sliding window</td><td>n</td><td class="n">O(n)→O(w)</td><td>bounded receptive field</td></tr>
+<tr><td>Attention sinks</td><td>—</td><td class="n">makes windows viable</td><td>none, ~4 pinned tokens</td></tr>
+<tr><td>Eviction (H2O/SnapKV)</td><td>n</td><td class="n">~5×</td><td>lossy, hurts retrieval</td></tr>
+<tr><td>KV quantization</td><td>bytes/elem</td><td class="n">2–8×</td><td>dequant cost, K needs per-channel</td></tr>
+<tr><td>Prefix caching</td><td>prefill work</td><td class="n">up to ~10× TTFT</td><td>exact-prefix-match only</td></tr>
+<tr><td>Cross-layer sharing</td><td>L</td><td class="n">2–6×</td><td>architectural</td></tr>
+</table>
+<h3>Six things worth remembering</h3>
+<ol>
+<li>Attention is a soft dictionary lookup: dot-product match, weighted blend of values.</li>
+<li>√d<sub>k</sub> is a variance correction, not a fudge — without it softmax saturates and
+gradients die.</li>
+<li>The causal mask's triangular shape is <em>why</em> caching is valid: past rows can
+never change.</li>
+<li>Cache K and V because they're needed every future step; never cache Q because it's
+consumed immediately.</li>
+<li>Prefill is compute-bound, decode is memory-bandwidth-bound. Almost every serving
+decision follows from that split.</li>
+<li>The cache trades compute for memory — so at scale, <em>memory</em> is the constraint,
+and the whole optimization landscape is about shrinking one of
+<code>L · H<sub>kv</sub> · d<sub>head</sub> · n · B · bytes</code>.</li>
+</ol>
+</section>
+  </div><!-- /.article -->
+</div><!-- /.layout -->
+</main>
+
+<footer class="site-footer">
+  AI Agent Architecture Series · Concepts ·
+  <a href="https://github.com/humanjack/ai-engineering/blob/main/docs/concepts/attention-and-kv-cache.md">markdown companion</a> ·
+  <a href="https://github.com/humanjack/ai-engineering/issues/51">umbrella issue</a>
+</footer>
+<script>
+"use strict";
+/* ============================ helpers ============================ */
+const $ = id => document.getElementById(id);
+const NS = "http://www.w3.org/2000/svg";
+function sv(t, a = {}, kids = []) {
+  const e = document.createElementNS(NS, t);
+  for (const k in a) e.setAttribute(k, a[k]);
+  (Array.isArray(kids) ? kids : [kids]).forEach(c =>
+    e.appendChild(typeof c === "string" ? document.createTextNode(c) : c));
+  return e;
+}
+function txt(x, y, s, o = {}) {
+  return sv("text", Object.assign({ x, y, fill: "#d6dcfb", "font-size": 11 }, o), String(s));
+}
+const cv = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const isDark = () => true;  /* site is dark-only */
+const fmt = (x, d = 3) => (Math.abs(x) < 1e-9 ? "0" : x.toFixed(d));
+function hx(h) { h = h.replace("#", ""); return [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16)); }
+function mix(a, b, t) {
+  const A = hx(a), B = hx(b);
+  return "#" + A.map((v, i) => Math.round(v + (B[i] - v) * t).toString(16).padStart(2, "0")).join("");
+}
+/* sequential ramp: selected per mode so high value is always the salient end */
+function seqColor(t) {
+  t = Math.max(0, Math.min(1, t));
+  return mix("#1a2350", "#aeb8ff", Math.pow(t, .75));
+}
+function seqInk(t) { return t > .5 ? "#0b1020" : cv("--text"); }
+/* diverging ramp: blue (+) / red (-) with neutral gray midpoint */
+function divColor(v, m) {
+  const t = Math.max(-1, Math.min(1, v / (m || 1)));
+  const mid = "#252e57";
+  return t >= 0 ? mix(mid, "#8b98ff", Math.pow(t, .7))
+                : mix(mid, "#f4807f", Math.pow(-t, .7));
+}
+function divInk(v, m) {
+  return Math.abs(v / (m || 1)) > .42 ? "#0b1020" : cv("--text");
+}
+/* linear algebra */
+const T = M => M[0].map((_, j) => M.map(r => r[j]));
+const mm = (A, B) => A.map(r => B[0].map((_, j) => r.reduce((s, v, k) => s + v * B[k][j], 0)));
+function smax(r) {
+  const m = Math.max(...r.filter(x => isFinite(x)));
+  const e = r.map(x => (isFinite(x) ? Math.exp(x - m) : 0));
+  const s = e.reduce((a, b) => a + b, 0);
+  return e.map(x => x / s);
+}
+/* tooltip */
+const TIP = $("tip");
+function tipOn(e, s) { TIP.textContent = s; TIP.style.opacity = 1; tipMove(e); }
+function tipMove(e) {
+  TIP.style.left = Math.min(e.clientX + 14, innerWidth - TIP.offsetWidth - 8) + "px";
+  TIP.style.top = (e.clientY + 18) + "px";
+}
+function tipOff() { TIP.style.opacity = 0; }
+function bindTip(el, s) {
+  el.addEventListener("mouseenter", e => tipOn(e, s));
+  el.addEventListener("mousemove", tipMove);
+  el.addEventListener("mouseleave", tipOff);
+}
+/* matrix widget */
+function matrix(data, o = {}) {
+  const wrap = document.createElement("div"); wrap.className = "mx";
+  if (o.cap) { const c = document.createElement("div"); c.className = "cap"; c.innerHTML = o.cap; wrap.appendChild(c); }
+  const tb = document.createElement("table"); tb.className = "m";
+  const flat = data.flat().filter(isFinite);
+  const mx = o.max !== undefined ? o.max : Math.max(...flat.map(Math.abs), 1e-9);
+  const lo = o.min !== undefined ? o.min : 0;
+  if (o.cols) {
+    const tr = document.createElement("tr");
+    if (o.rows) tr.appendChild(document.createElement("th"));
+    o.cols.forEach(c => { const th = document.createElement("th"); th.textContent = c; tr.appendChild(th); });
+    tb.appendChild(tr);
+  }
+  data.forEach((row, i) => {
+    const tr = document.createElement("tr");
+    if (o.rows) { const td = document.createElement("td"); td.className = "lbl"; td.textContent = o.rows[i]; tr.appendChild(td); }
+    row.forEach((v, j) => {
+      const td = document.createElement("td");
+      if (!isFinite(v)) { td.className = "empty"; td.textContent = "−∞"; }
+      else if (o.mode === "seq") {
+        const t = (v - lo) / (mx - lo || 1);
+        td.style.background = seqColor(t); td.style.color = seqInk(t);
+        td.textContent = fmt(v, o.dp === undefined ? 3 : o.dp);
+      } else {
+        td.style.background = divColor(v, mx); td.style.color = divInk(v, mx);
+        td.textContent = fmt(v, o.dp === undefined ? 2 : o.dp);
+      }
+      if (o.hiRow !== undefined && o.hiRow !== null) { if (i === o.hiRow) td.classList.add("hi"); else td.classList.add("dimmed"); }
+      if (o.hiCell && o.hiCell[0] === i && o.hiCell[1] === j) td.classList.add("hi");
+      bindTip(td, `${o.name || "M"}[${o.rows ? o.rows[i] : i}, ${o.cols ? o.cols[j] : j}] = ${isFinite(v) ? v.toFixed(4) : "-inf"}`);
+      tr.appendChild(td);
+    });
+    tb.appendChild(tr);
+  });
+  wrap.appendChild(tb);
+  if (o.legend) {
+    const lg = document.createElement("div"); lg.className = "legend";
+    const bar = document.createElement("div"); bar.className = "ramp";
+    bar.style.background = o.mode === "seq"
+      ? `linear-gradient(90deg,${seqColor(0)},${seqColor(.5)},${seqColor(1)})`
+      : `linear-gradient(90deg,${divColor(-mx, mx)},${divColor(0, mx)},${divColor(mx, mx)})`;
+    lg.innerHTML = o.mode === "seq" ? `<span>0</span>` : `<span>−${fmt(mx,1)}</span>`;
+    lg.appendChild(bar);
+    lg.insertAdjacentHTML("beforeend", o.mode === "seq" ? `<span>${fmt(mx,1)}</span>` : `<span>+${fmt(mx,1)}</span>`);
+    wrap.appendChild(lg);
+  }
+  return wrap;
+}
+function chips(host, labels, onPick, init = 0) {
+  host.innerHTML = "";
+  labels.forEach((l, i) => {
+    const b = document.createElement("button");
+    b.className = "chip" + (i === init ? " on" : ""); b.innerHTML = l;
+    b.onclick = () => { [...host.children].forEach(c => c.classList.remove("on")); b.classList.add("on"); onPick(i); };
+    host.appendChild(b);
+  });
+  onPick(init);
+}
+function stat(k, v, d, color) {
+  return `<div class="stat"><div class="k">${k}</div><div class="v"${color ? ` style="color:${color}"` : ""}>${v}</div><div class="d">${d}</div></div>`;
+}
+
+/* ============================ running example ============================ */
+const TOK = ["The", "cat", "sat", "down"], N = 4, DK = 4;
+const X = [[1,0,.5,-.5,.2,.1],[.2,1,-.3,.4,.9,-.2],[-.4,.3,1,.1,-.5,.6],[.5,-.2,.2,1,.3,.4]];
+const WQ = [[0,.18,-.16,-.53],[-.27,-.59,.04,.8],[-.3,-.37,.29,.21],[.06,-.56,-.02,.42],[-.81,-.27,-1.14,-.77],[-1.11,-.14,-.76,.16]];
+const WK = [[.09,-.11,-1.51,-.32],[-.03,.07,-.92,-.29],[-.59,-.49,.64,-.48],[-.02,.53,-.35,-.07],[.07,.04,-.74,.05],[.82,-.93,.52,.07]];
+const WV = [[-.38,1.2,.46,-.72],[.04,.35,-.11,.41],[-.04,.4,.86,-.41],[.12,-.28,.08,-.71],[-.35,-.12,.54,.69],[-.79,-.48,.39,-1.2]];
+const Q = mm(X, WQ), K = mm(X, WK), V = mm(X, WV);
+const S = mm(Q, T(K));
+const SS = S.map(r => r.map(v => v / Math.sqrt(DK)));
+const A_FULL = SS.map(smax);
+const A_CAUSAL = SS.map((r, i) => smax(r.map((v, j) => (j > i ? -Infinity : v))));
+const OUT = mm(A_CAUSAL, V);
+const DIMS = ["c0","c1","c2","c3"];
+
+/* ======= everything below re-renders on theme change ======= */
+const CLEAR = ["pathviz","qkvmx","dpviz","smx","dkbars","dksm","dkstat","smin","smout",
+  "mkmx","oviz","headsplit","headgal","costchart","nvviz","kvviz","wastestats","phaseviz",
+  "roofline","mstats","mchart","growthchart","gqaviz","gqastat","pagedviz","pagedstat",
+  "shareviz","wviz","wstat","quantviz","prefixviz","mlaviz"];
+const TIMERS = [];
+function RENDER() {
+  TIMERS.splice(0).forEach(clearInterval);
+  CLEAR.forEach(id => { const e = $(id); if (e) e.innerHTML = ""; });
+
+/* ---------- intro: path length ---------- */
+(function () {
+  const W = 700, H = 200, s = sv("svg", { viewBox: `0 0 ${W} ${H}`, width: "100%" });
+  const cfg = [
+    { y: 34,  t: "Convolution (k=3)", c: "--s2", d: "O(log_k n) layers", kind: "conv" },
+    { y: 104, t: "Recurrence",        c: "--s4", d: "O(n) sequential steps", kind: "rnn" },
+    { y: 174, t: "Attention",         c: "--s1", d: "O(1) — one layer", kind: "attn" }
+  ];
+  const n = 9, x0 = 168, gap = 52;
+  cfg.forEach(cf => {
+    s.appendChild(txt(0, cf.y + 4, cf.t, { fill: "var(--text)", "font-size": 12, "font-weight": 600 }));
+    s.appendChild(txt(0, cf.y + 19, cf.d, { fill: "var(--muted)", "font-size": 10.5 }));
+    const col = cv(cf.c);
+    for (let i = 0; i < n; i++) {
+      const x = x0 + i * gap;
+      const hot = i === 0 || i === n - 1;
+      s.appendChild(sv("circle", { cx: x, cy: cf.y, r: hot ? 7 : 5, fill: hot ? col : cv("--axis") }));
+    }
+    const A = x0, B = x0 + (n - 1) * gap;
+    if (cf.kind === "attn")
+      s.appendChild(sv("path", { d: `M${A} ${cf.y - 9} Q ${(A + B) / 2} ${cf.y - 46} ${B} ${cf.y - 9}`, fill: "none", stroke: col, "stroke-width": 2 }));
+    if (cf.kind === "rnn")
+      for (let i = 0; i < n - 1; i++) {
+        const a = x0 + i * gap;
+        s.appendChild(sv("path", { d: `M${a + 6} ${cf.y - 6} Q ${a + gap / 2} ${cf.y - 26} ${a + gap - 6} ${cf.y - 6}`, fill: "none", stroke: col, "stroke-width": 2, opacity: .85 }));
+      }
+    if (cf.kind === "conv")
+      [0, 2, 4, 6].forEach(i => {
+        const a = x0 + i * gap;
+        s.appendChild(sv("path", { d: `M${a} ${cf.y - 9} Q ${a + gap} ${cf.y - 34} ${a + 2 * gap} ${cf.y - 9}`, fill: "none", stroke: col, "stroke-width": 2, opacity: .85 }));
+      });
+  });
+  $("pathviz").appendChild(s);
+})();
+
+/* ---------- 01 projections ---------- */
+(function () {
+  const host = $("qkvmx");
+  function draw(i) {
+    host.innerHTML = "";
+    const top = document.createElement("div");
+    top.appendChild(matrix(X, { cap: `<b>X</b> — input embeddings · 4×6`, rows: TOK, cols: ["e0","e1","e2","e3","e4","e5"], hiRow: i, name: "X" }));
+    host.appendChild(top);
+    const ar = document.createElement("div");
+    ar.style.cssText = "font-size:13px;color:var(--muted);margin:2px 0 10px;font-family:ui-monospace,monospace";
+    ar.innerHTML = "↓ &nbsp;multiply by the three learned projection matrices (6×4 each)";
+    host.appendChild(ar);
+    const bot = document.createElement("div");
+    bot.appendChild(matrix(Q, { cap: `<b>Q</b> = X·W<sub>Q</sub>`, rows: TOK, cols: DIMS, hiRow: i, name: "Q" }));
+    bot.appendChild(matrix(K, { cap: `<b>K</b> = X·W<sub>K</sub>`, rows: TOK, cols: DIMS, hiRow: i, name: "K" }));
+    bot.appendChild(matrix(V, { cap: `<b>V</b> = X·W<sub>V</sub>`, rows: TOK, cols: DIMS, hiRow: i, name: "V", legend: true }));
+    host.appendChild(bot);
+  }
+  chips($("qkvchips"), TOK.map((t, i) => `x<sub>${i}</sub> "${t}"`), draw, 1);
+})();
+
+/* ---------- 02 dot product ---------- */
+(function () {
+  const qs = $("dpq"), ks = $("dpk");
+  if (!qs.options.length) {
+    TOK.forEach((t, i) => {
+      qs.appendChild(new Option(`q${i} "${t}"`, i));
+      ks.appendChild(new Option(`k${i} "${t}"`, i));
+    });
+    qs.value = 3; ks.value = 1;
+  }
+  function draw() {
+    const i = +qs.value, j = +ks.value, host = $("dpviz");
+    const prod = Q[i].map((v, c) => v * K[j][c]);
+    const tot = prod.reduce((a, b) => a + b, 0);
+    const m = Math.max(...prod.map(Math.abs), ...Q[i].map(Math.abs), ...K[j].map(Math.abs));
+    host.innerHTML = "";
+    const row = document.createElement("div");
+    host.appendChild(row);
+    row.appendChild(matrix([Q[i]], { cap: `<b>q<sub>${i}</sub></b> "${TOK[i]}"`, cols: DIMS, max: m, name: "q" }));
+    const x = document.createElement("div"); x.className = "mx"; x.style.padding = "26px 6px 0";
+    x.innerHTML = `<span style="font-size:18px;color:var(--muted)">⊙</span>`; row.appendChild(x);
+    row.appendChild(matrix([K[j]], { cap: `<b>k<sub>${j}</sub></b> "${TOK[j]}"`, cols: DIMS, max: m, name: "k" }));
+    const e = document.createElement("div"); e.className = "mx"; e.style.padding = "26px 6px 0";
+    e.innerHTML = `<span style="font-size:18px;color:var(--muted)">=</span>`; row.appendChild(e);
+    row.appendChild(matrix([prod], { cap: `elementwise products`, cols: DIMS, max: m, name: "q⊙k" }));
+    const eq = document.createElement("div"); eq.className = "eq"; eq.style.margin = "10px 0 0";
+    eq.innerHTML = `Σ = ${prod.map(p => (p < 0 ? "− " + fmt(Math.abs(p)) : (p === prod[0] ? "" : "+ ") + fmt(p))).join(" ")}
+      &nbsp;=&nbsp; <span class="hl" style="font-size:15px">${fmt(tot)}</span>
+      <span class="dim">&nbsp;&nbsp;→ ÷√${DK} = ${fmt(tot / Math.sqrt(DK))}</span>`;
+    host.appendChild(eq);
+  }
+  qs.onchange = ks.onchange = draw; draw();
+  $("smx").appendChild(matrix(S, { cap: `<b>S = QK<sup>T</sup></b> — row i attends to column j`, rows: TOK.map((t, i) => `q${i} ${t}`), cols: TOK.map((t, i) => `k${i}`), name: "S", legend: true }));
+})();
+
+/* ---------- 03 scaling ---------- */
+(function () {
+  let seed = 12;
+  const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+  const gauss = () => { let u = 0, v = 0; while (!u) u = rnd(); while (!v) v = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
+  let base = null;
+  function resample() { base = Array.from({ length: 8 }, () => Array.from({ length: 512 }, gauss)); }
+  function unit() { return Array.from({ length: 512 }, gauss); }
+  let qv = null;
+  function fresh() { resample(); qv = unit(); }
+  fresh();
+  function bars(host, vals, mode) {
+    host.innerHTML = "";
+    const m = Math.max(...vals.map(Math.abs), 1e-9);
+    vals.forEach((v, i) => {
+      const d = document.createElement("div"); d.className = "bar-row";
+      const w = Math.abs(v) / m * 100;
+      const col = mode === "seq" ? cv("--s1") : (v >= 0 ? cv("--s1") : cv("--s4"));
+      d.innerHTML = `<span class="nm">k${i}</span>
+        <span class="track"><span class="fill" style="width:${w}%;background:${col}"></span></span>
+        <span class="num">${fmt(v, mode === "seq" ? 4 : 2)}</span>`;
+      host.appendChild(d);
+    });
+  }
+  function draw() {
+    const dk = +$("dkr").value, sc = $("dksc").checked;
+    $("dkv").textContent = dk;
+    const raw = base.map(k => { let s = 0; for (let c = 0; c < dk; c++) s += qv[c] * k[c]; return s; });
+    const sco = raw.map(v => (sc ? v / Math.sqrt(dk) : v));
+    const w = smax(sco);
+    bars($("dkbars"), sco);
+    bars($("dksm"), w, "seq");
+    const mu = sco.reduce((a, b) => a + b, 0) / 8;
+    const sd = Math.sqrt(sco.reduce((a, b) => a + (b - mu) ** 2, 0) / 8);
+    const mxw = Math.max(...w);
+    const ent = -w.reduce((a, p) => a + (p > 1e-12 ? p * Math.log(p) : 0), 0) / Math.log(8);
+    $("dkstat").className = "grid3";
+    $("dkstat").innerHTML =
+      stat("Score std dev", fmt(sd, 2), sc ? "≈ 1 regardless of d_k ✓" : `≈ √d_k = ${fmt(Math.sqrt(dk), 1)}`, sc ? cv("--good") : cv("--crit")) +
+      stat("Largest weight", (mxw * 100).toFixed(1) + "%", mxw > .9 ? "saturated — gradients vanish" : "healthy blend", mxw > .9 ? cv("--crit") : cv("--good")) +
+      stat("Entropy", (ent * 100).toFixed(0) + "%", "of uniform (100% = flat)", ent < .3 ? cv("--crit") : cv("--good"));
+  }
+  $("dkr").oninput = draw; $("dksc").onchange = draw;
+  $("dkre").onclick = () => { fresh(); draw(); };
+  draw();
+})();
+
+/* ---------- 04 softmax rows ---------- */
+(function () {
+  function draw(i) {
+    $("smin").innerHTML = ""; $("smout").innerHTML = "";
+    $("smin").appendChild(matrix([SS[i]], { cols: TOK.map((t, j) => `k${j}`), name: "S/√d", legend: true }));
+    $("smout").appendChild(matrix([A_FULL[i]], { cols: TOK.map((t, j) => `k${j}`), mode: "seq", max: 1, name: "A", legend: true }));
+    const s = document.createElement("div");
+    s.style.cssText = "font-size:12px;color:var(--muted);margin-top:6px;font-family:ui-monospace,monospace";
+    s.textContent = `row sum = ${A_FULL[i].reduce((a, b) => a + b, 0).toFixed(6)}`;
+    $("smout").appendChild(s);
+  }
+  chips($("smchips"), TOK.map((t, i) => `row ${i} — "${t}"`), draw, 3);
+})();
+
+/* ---------- 05 mask ---------- */
+(function () {
+  let on = true;
+  function draw() {
+    const host = $("mkmx"); host.innerHTML = "";
+    const masked = SS.map((r, i) => r.map((v, j) => (on && j > i ? -Infinity : v)));
+    const att = on ? A_CAUSAL : A_FULL;
+    host.appendChild(matrix(masked, { cap: `<b>scores after mask</b>`, rows: TOK.map((t, i) => `q${i} ${t}`), cols: TOK.map((t, i) => `k${i}`), name: "S′" }));
+    const a = document.createElement("div"); a.className = "mx"; a.style.padding = "44px 12px 0";
+    a.innerHTML = `<span style="font-size:20px;color:var(--muted)">softmax →</span>`;
+    host.appendChild(a);
+    host.appendChild(matrix(att, { cap: `<b>attention weights A</b>`, rows: TOK.map((t, i) => `q${i} ${t}`), cols: TOK.map((t, i) => `k${i}`), mode: "seq", max: 1, name: "A", legend: true }));
+    const sums = document.createElement("div");
+    sums.style.cssText = "margin-top:10px;font-size:12px;color:var(--muted);font-family:ui-monospace,monospace";
+    sums.textContent = "row sums: " + att.map(r => r.reduce((a, b) => a + b, 0).toFixed(3)).join("  ");
+    host.appendChild(sums);
+  }
+  $("mkbtn").onclick = () => {
+    on = !on;
+    $("mkbtn").textContent = "causal mask: " + (on ? "ON" : "OFF");
+    $("mkbtn").classList.toggle("on", on);
+    draw();
+  };
+  draw();
+})();
+
+/* ---------- 06 output ---------- */
+(function () {
+  function draw(i) {
+    const host = $("oviz"); host.innerHTML = "";
+    const w = A_CAUSAL[i];
+    const rows = document.createElement("div");
+    rows.style.cssText = "display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start";
+    const left = document.createElement("div");
+    w.forEach((a, j) => {
+      if (a < 1e-9) return;
+      const d = document.createElement("div"); d.className = "bar-row";
+      d.innerHTML = `<span class="nm">${a.toFixed(3)} × v<sub>${j}</sub></span>
+        <span class="track" style="max-width:180px"><span class="fill" style="width:${a * 100}%"></span></span>
+        <span style="font-size:11.5px;color:var(--muted)">"${TOK[j]}"</span>`;
+      left.appendChild(d);
+    });
+    rows.appendChild(left);
+    const contrib = w.map((a, j) => V[j].map(v => a * v));
+    const mVal = Math.max(...V.flat().map(Math.abs));
+    const right = document.createElement("div");
+    contrib.forEach((c, j) => {
+      if (w[j] < 1e-9) return;
+      right.appendChild(matrix([c], { cap: `${w[j].toFixed(3)}·v<sub>${j}</sub>`, cols: DIMS, max: mVal, name: "contrib" }));
+    });
+    right.appendChild(matrix([OUT[i]], { cap: `<b>= out<sub>${i}</sub></b>`, cols: DIMS, max: mVal, name: "out", legend: true }));
+    rows.appendChild(right);
+    host.appendChild(rows);
+  }
+  chips($("ochips"), TOK.map((t, i) => `out<sub>${i}</sub> — "${t}"`), draw, 3);
+})();
+
+/* ---------- 07 head split ---------- */
+(function () {
+  const W = 760, H = 212, s = sv("svg", { viewBox: `0 0 ${W} ${H}`, width: "100%" });
+  const h = 8, bw = 700 / h, y = 46;
+  s.appendChild(txt(0, 22, "one projection X·W_Q  →  (n × d_model = 1024)", { fill: "var(--text)", "font-size": 12, "font-weight": 600 }));
+  s.appendChild(sv("rect", { x: 0, y: y, width: 700, height: 30, rx: 5, fill: cv("--s2"), opacity: .85 }));
+  s.appendChild(txt(700 / 2 - 40, y + 20, "d_model = 1024", { fill: "#0b1020", "font-size": 11 }));
+  for (let i = 0; i < h; i++) {
+    const x = i * bw;
+    s.appendChild(sv("rect", { x: x + 1, y: 134, width: bw - 3, height: 30, rx: 4, fill: cv("--s2"), opacity: .35 + .08 * (i % 3) }));
+    s.appendChild(txt(x + bw / 2 - 16, 154, `head ${i}`, { fill: "var(--text)", "font-size": 10 }));
+    s.appendChild(sv("path", { d: `M${x + bw / 2} ${y + 32} L ${x + bw / 2} 130`, stroke: cv("--axis"), "stroke-width": 1.5, fill: "none" }));
+  }
+  s.appendChild(txt(0, 186, "reshape → (n × h × d_head) — no new parameters, just a view", { fill: "var(--text)", "font-size": 12, "font-weight": 600 }));
+  s.appendChild(txt(0, 203, "each head: d_head = 1024 / 8 = 128  ·  own softmax, own weighted average  ·  concat → W_O", { fill: "var(--muted)", "font-size": 11 }));
+  $("headsplit").appendChild(s);
+})();
+
+/* ---------- 07b head gallery ---------- */
+(function () {
+  const n = 12;
+  const pats = [
+    { t: "Previous-token", d: "attends to i−1; feeds induction", f: (i, j) => (j === i - 1 ? 1 : j === i ? .12 : 0) },
+    { t: "Induction", d: "finds earlier copy, attends to what followed", f: (i, j) => (j === i - 5 ? .9 : j === i - 4 ? .3 : j === 0 ? .1 : 0) },
+    { t: "Attention sink", d: "dumps weight on token 0 — a no-op", f: (i, j) => (j === 0 ? .92 : j <= i ? .08 / Math.max(i, 1) : 0) },
+    { t: "Self / diagonal", d: "mostly keeps its own value", f: (i, j) => (j === i ? .85 : j === 0 ? .1 : 0) },
+    { t: "Broad / positional", d: "smooth decay over recent context", f: (i, j) => (j <= i ? Math.exp(-(i - j) / 2.6) : 0) },
+    { t: "Delimiter", d: "locks onto punctuation & separators", f: (i, j) => ((j === 3 || j === 8) && j <= i ? .45 : j === 0 ? .1 : 0) }
+  ];
+  const host = $("headgal");
+  host.style.cssText = "display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px";
+  pats.forEach(p => {
+    const M = [];
+    for (let i = 0; i < n; i++) {
+      let r = [];
+      for (let j = 0; j < n; j++) r.push(j > i ? 0 : p.f(i, j) + 1e-4);
+      const s = r.reduce((a, b) => a + b, 0);
+      M.push(r.map(v => v / s));
+    }
+    const c = document.createElement("div");
+    const cell = 15, W = n * cell, s2 = sv("svg", { viewBox: `0 0 ${W} ${W}`, width: W, height: W });
+    M.forEach((r, i) => r.forEach((v, j) => {
+      const rect = sv("rect", { x: j * cell, y: i * cell, width: cell - 1.5, height: cell - 1.5, rx: 2, fill: j > i ? cv("--panel-2") : seqColor(v) });
+      bindTip(rect, `A[${i},${j}] = ${v.toFixed(3)}`);
+      s2.appendChild(rect);
+    }));
+    c.innerHTML = `<div style="font-size:12.5px;font-weight:640;color:var(--text);margin-bottom:2px">${p.t}</div>
+      <div style="font-size:11px;color:var(--muted);margin-bottom:8px;min-height:28px">${p.d}</div>`;
+    c.appendChild(s2);
+    host.appendChild(c);
+  });
+})();
+
+/* ---------- 08 cost chart ---------- */
+function lineChart(host, series, o) {
+  host.innerHTML = "";
+  const W = o.w || 760, H = o.h || 300, m = { l: 62, r: 118, t: 14, b: 40 };
+  const s = sv("svg", { viewBox: `0 0 ${W} ${H}`, width: "100%" });
+  const xs = series.flatMap(t => t.pts.map(p => p[0])), ys = series.flatMap(t => t.pts.map(p => p[1]));
+  const lx = o.logx, ly = o.logy;
+  const X0 = Math.min(...xs), X1 = Math.max(...xs);
+  const Y0 = ly ? Math.min(...ys.filter(v => v > 0)) : 0, Y1 = Math.max(...ys);
+  const fx = v => m.l + (lx ? (Math.log(v) - Math.log(X0)) / (Math.log(X1) - Math.log(X0)) : (v - X0) / (X1 - X0)) * (W - m.l - m.r);
+  const fy = v => H - m.b - (ly ? (Math.log(Math.max(v, Y0)) - Math.log(Y0)) / (Math.log(Y1) - Math.log(Y0)) : v / Y1) * (H - m.t - m.b);
+  (o.yticks || 5) && [...Array(6)].forEach((_, i) => {
+    const v = ly ? Y0 * Math.pow(Y1 / Y0, i / 5) : Y1 * i / 5;
+    s.appendChild(sv("line", { x1: m.l, x2: W - m.r, y1: fy(v), y2: fy(v), stroke: cv("--grid"), "stroke-width": 1 }));
+    s.appendChild(txt(m.l - 8, fy(v) + 4, o.yfmt ? o.yfmt(v) : v.toFixed(0), { "text-anchor": "end", fill: "var(--muted)", "font-size": 10.5 }));
+  });
+  (o.xt || []).forEach(v => {
+    s.appendChild(txt(fx(v), H - m.b + 17, o.xfmt ? o.xfmt(v) : v, { "text-anchor": "middle", fill: "var(--muted)", "font-size": 10.5 }));
+    s.appendChild(sv("line", { x1: fx(v), x2: fx(v), y1: H - m.b, y2: H - m.b + 4, stroke: cv("--axis") }));
+  });
+  s.appendChild(sv("line", { x1: m.l, x2: W - m.r, y1: H - m.b, y2: H - m.b, stroke: cv("--axis"), "stroke-width": 1 }));
+  if (o.xlab) s.appendChild(txt((W - m.r + m.l) / 2, H - 4, o.xlab, { "text-anchor": "middle", fill: "var(--muted)", "font-size": 11 }));
+  if (o.ylab) s.appendChild(txt(12, m.t + 4, o.ylab, { fill: "var(--muted)", "font-size": 11 }));
+  series.forEach(t => {
+    const col = cv(t.c);
+    s.appendChild(sv("path", { d: t.pts.map((p, i) => `${i ? "L" : "M"}${fx(p[0])} ${fy(p[1])}`).join(" "), fill: "none", stroke: col, "stroke-width": 2, "stroke-dasharray": t.dash || "none" }));
+    const last = t.pts[t.pts.length - 1];
+    s.appendChild(sv("circle", { cx: fx(last[0]), cy: fy(last[1]), r: 4, fill: col, stroke: cv("--panel"), "stroke-width": 2 }));
+    s.appendChild(txt(fx(last[0]) + 9, fy(last[1]) + 4, t.n, { fill: col, "font-size": 11, "font-weight": 600 }));
+    t.pts.forEach(p => {
+      const c = sv("circle", { cx: fx(p[0]), cy: fy(p[1]), r: 9, fill: "transparent" });
+      bindTip(c, `${t.n}\n${o.xlab || "x"} = ${o.xfmt ? o.xfmt(p[0]) : p[0]}\n${o.tipy ? o.tipy(p[1]) : p[1].toFixed(2)}`);
+      s.appendChild(c);
+    });
+  });
+  (o.marks || []).forEach(mk => {
+    s.appendChild(sv("line", { x1: fx(mk.x), x2: fx(mk.x), y1: m.t, y2: H - m.b, stroke: cv("--muted"), "stroke-width": 1, "stroke-dasharray": "3 3" }));
+    s.appendChild(txt(fx(mk.x) + 5, m.t + 12, mk.t, { fill: "var(--muted)", "font-size": 10.5 }));
+  });
+  host.appendChild(s);
+  if (series.length > 1) {
+    const lg = document.createElement("div");
+    lg.style.cssText = "display:flex;flex-wrap:wrap;gap:16px;margin-top:8px;font-size:11.5px;color:var(--ink-2)";
+    series.forEach(t => {
+      lg.insertAdjacentHTML("beforeend",
+        `<span style="display:flex;align-items:center;gap:6px"><span style="width:14px;height:3px;border-radius:2px;background:${cv(t.c)}"></span>${t.n}</span>`);
+    });
+    host.appendChild(lg);
+  }
+}
+function drawCost() {
+  const d = +$("cd").value;
+  const ns = [512, 1024, 2048, 4096, 8192, 16384, 32768, 65536, 131072];
+  const lin = ns.map(n => [n, 8 * n * d * d]);
+  const quad = ns.map(n => [n, 4 * n * n * d]);
+  lineChart($("costchart"), [
+    { n: "projections 8nd²", c: "--s1", pts: lin },
+    { n: "attention 4n²d", c: "--s2", pts: quad }
+  ], {
+    logx: 1, logy: 1, xlab: "context length n (tokens)", ylab: "FLOPs per layer",
+    xt: [512, 2048, 8192, 32768, 131072], xfmt: v => (v >= 1024 ? v / 1024 + "k" : v),
+    yfmt: v => v.toExponential(0).replace("e+", "e"),
+    tipy: v => v.toExponential(2) + " FLOPs",
+    marks: [{ x: 2 * d, t: `crossover n = 2d = ${2 * d}` }]
+  });
+}
+$("cd").onchange = drawCost; drawCost();
+
+/* ---------- 09/10 generation ---------- */
+function genGrid(host, step, cached) {
+  host.innerHTML = "";
+  const words = ["The", "cat", "sat", "on", "the", "mat", "and", "slept"];
+  const n = step + 1;
+  const wrap = document.createElement("div");
+  const toks = document.createElement("div"); toks.style.marginBottom = "12px";
+  for (let i = 0; i < n; i++) {
+    const sp = document.createElement("span");
+    sp.className = "tok " + (i === n - 1 ? "new" : cached ? "cached" : "k");
+    sp.textContent = words[i];
+    toks.appendChild(sp);
+  }
+  wrap.appendChild(toks);
+  const cell = 30, W = n * cell + 92, Hh = n * cell + 30;
+  const s = sv("svg", { viewBox: `0 0 ${Math.max(W, 380)} ${Hh + 8}`, width: Math.max(W, 380), height: Hh + 8, preserveAspectRatio: "xMinYMin meet" });
+  s.appendChild(txt(0, 12, cached ? "attention rows computed this step" : "attention rows computed this step", { fill: "var(--muted)", "font-size": 10.5 }));
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j < n; j++) {
+      if (j > i) continue;
+      const isNew = cached ? i === n - 1 : true;
+      const wasBefore = i < n - 1;
+      const fill = isNew && !(cached && wasBefore) ? cv("--s3") : (wasBefore ? cv("--panel-2") : cv("--s3"));
+      const r = sv("rect", {
+        x: 86 + j * cell, y: 22 + i * cell, width: cell - 3, height: cell - 3, rx: 3,
+        fill: cached ? (i === n - 1 ? cv("--s3") : cv("--panel-2")) : (wasBefore ? cv("--s2") : cv("--s3")),
+        opacity: cached && i < n - 1 ? 1 : .92,
+        stroke: cached && i < n - 1 ? cv("--border") : "none"
+      });
+      bindTip(r, `A[${i},${j}]` + (cached && i < n - 1 ? " — not computed (row already emitted)" : " — computed now"));
+      s.appendChild(r);
+    }
+    s.appendChild(txt(80, 22 + i * cell + 17, words[i], { "text-anchor": "end", fill: i === n - 1 ? cv("--text") : cv("--muted"), "font-size": 10.5 }));
+  }
+  wrap.appendChild(s);
+  const lg = document.createElement("div");
+  lg.style.cssText = "display:flex;gap:16px;margin-top:8px;font-size:11.5px;color:var(--ink-2);flex-wrap:wrap";
+  lg.innerHTML = cached
+    ? `<span style="display:flex;align-items:center;gap:6px"><span style="width:12px;height:12px;border-radius:3px;background:${cv("--s3")}"></span>computed now (1 row)</span>
+       <span style="display:flex;align-items:center;gap:6px"><span style="width:12px;height:12px;border-radius:3px;background:${cv("--panel-2")};border:1px solid ${cv("--border")}"></span>skipped — K,V read from cache</span>`
+    : `<span style="display:flex;align-items:center;gap:6px"><span style="width:12px;height:12px;border-radius:3px;background:${cv("--s3")}"></span>genuinely new</span>
+       <span style="display:flex;align-items:center;gap:6px"><span style="width:12px;height:12px;border-radius:3px;background:${cv("--s2")}"></span>recomputed identically — wasted</span>`;
+  wrap.appendChild(lg);
+  const cells = n * (n + 1) / 2, useful = n, waste = cells - n;
+  const st = document.createElement("div");
+  st.className = "grid3"; st.style.marginTop = "14px";
+  st.innerHTML = cached
+    ? stat("Cells this step", n, "one row — the only one you need", cv("--s3")) +
+      stat("K,V recomputed", "1", "just the new token", cv("--s3")) +
+      stat("Cache size", `${n} × 2`, "K and V entries held", cv("--s1"))
+    : stat("Cells this step", cells, `${n} useful, ${waste} wasted`, waste ? cv("--crit") : cv("--text")) +
+      stat("K,V recomputed", n, "all of them, every step", cv("--crit")) +
+      stat("Wasted work", cells ? Math.round(waste / cells * 100) + "%" : "0%", "of this step's attention", cv("--crit"));
+  wrap.appendChild(st);
+  host.appendChild(wrap);
+}
+function player(prefix, cached) {
+  let step = 0, timer = null;
+  const draw = () => genGrid($(prefix + "viz"), step, cached);
+  $(prefix + "step").onclick = () => { step = Math.min(step + 1, 7); draw(); };
+  $(prefix + "reset").onclick = () => { step = 0; clearInterval(timer); timer = null; $(prefix + "auto").textContent = "auto-play"; draw(); };
+  $(prefix + "auto").onclick = () => {
+    if (timer) { clearInterval(timer); timer = null; $(prefix + "auto").textContent = "auto-play"; return; }
+    $(prefix + "auto").textContent = "pause";
+    timer = setInterval(() => {
+      step = step >= 7 ? 0 : step + 1; draw();
+    }, 900);
+    TIMERS.push(timer);
+  };
+  draw();
+}
+player("nv", false); player("kv", true);
+(function () {
+  const N = 1000, d = 4096;
+  let a = 0, b = 0;
+  for (let t = 1; t <= N; t++) { a += 4 * t * t * d; b += 4 * t * d; }
+  $("wastestats").innerHTML =
+    stat("Naive, 1000 tokens", a.toExponential(2), "attention FLOPs — O(N³d)", cv("--crit")) +
+    stat("Cached", b.toExponential(2), "attention FLOPs — O(N²d)", cv("--good")) +
+    stat("Ratio", Math.round(a / b) + "×", "wasted work removed", cv("--s1"));
+})();
+
+/* ---------- 11 phases ---------- */
+(function () {
+  const W = 760, H = 230, s = sv("svg", { viewBox: `0 0 ${W} ${H}`, width: "100%" });
+  const cell = 22;
+  s.appendChild(txt(0, 16, "PREFILL — whole prompt in one pass", { fill: cv("--s1"), "font-size": 12, "font-weight": 700 }));
+  for (let i = 0; i < 6; i++) for (let j = 0; j <= i; j++)
+    s.appendChild(sv("rect", { x: j * cell, y: 26 + i * cell, width: cell - 3, height: cell - 3, rx: 3, fill: cv("--s1"), opacity: .9 }));
+  s.appendChild(txt(0, 26 + 6 * cell + 16, "6×6 triangle · one big GEMM · compute-bound · sets TTFT", { fill: "var(--muted)", "font-size": 10.5 }));
+  s.appendChild(sv("line", { x1: 250, x2: 250, y1: 6, y2: H - 10, stroke: cv("--grid") }));
+  s.appendChild(txt(276, 16, "DECODE — one token per step", { fill: cv("--s3"), "font-size": 12, "font-weight": 700 }));
+  for (let st = 0; st < 4; st++) {
+    const y = 26 + st * 30;
+    for (let j = 0; j < 6 + st; j++)
+      s.appendChild(sv("rect", { x: 276 + j * cell, y: y, width: cell - 3, height: cell - 3, rx: 3, fill: cv("--panel-2"), stroke: cv("--border") }));
+    s.appendChild(sv("rect", { x: 276 + (6 + st) * cell, y: y, width: cell - 3, height: cell - 3, rx: 3, fill: cv("--s3") }));
+    s.appendChild(txt(276 + (7 + st) * cell + 6, y + 15, `step ${st + 1}: read ${6 + st} cached, add 1`, { fill: "var(--muted)", "font-size": 10 }));
+  }
+  s.appendChild(txt(276, 26 + 4 * 30 + 26, "1×t GEMV per step · memory-bandwidth-bound · sets TPOT", { fill: "var(--muted)", "font-size": 10.5 }));
+  $("phaseviz").appendChild(s);
+})();
+
+/* ---------- 11b roofline ---------- */
+(function () {
+  const PEAK = 989e12, BW = 3.35e12, ridge = PEAK / BW;
+  const ai = [];
+  for (let e = -0.4; e <= 4; e += .12) ai.push(Math.pow(10, e));
+  const roof = ai.map(a => [a, Math.min(PEAK, a * BW)]);
+  const host = $("roofline");
+  lineChart(host, [{ n: "H100 roofline", c: "--s1", pts: roof }], {
+    logx: 1, logy: 1, h: 300,
+    xlab: "arithmetic intensity (FLOPs per byte)", ylab: "attainable FLOP/s",
+    xt: [1, 10, 100, 1000, 10000], yfmt: v => (v / 1e12).toFixed(0) + "T",
+    tipy: v => (v / 1e12).toFixed(1) + " TFLOP/s",
+    marks: [{ x: ridge, t: `ridge ≈ ${Math.round(ridge)}` }]
+  });
+  const svg = host.querySelector("svg");
+  const W = 760, m = { l: 62, r: 118, t: 14, b: 40 }, H = 300;
+  const X0 = ai[0], X1 = ai[ai.length - 1];
+  const Y1 = PEAK, Y0 = Math.min(...roof.map(p => p[1]));
+  const fx = v => m.l + (Math.log(v) - Math.log(X0)) / (Math.log(X1) - Math.log(X0)) * (W - m.l - m.r);
+  const fy = v => H - m.b - (Math.log(v) - Math.log(Y0)) / (Math.log(Y1) - Math.log(Y0)) * (H - m.t - m.b);
+  [{ x: 2, l: "decode, batch 1", c: "--s2" },
+   { x: 64, l: "decode, batch 32", c: "--s2" },
+   { x: 512, l: "decode, batch 256", c: "--s2" },
+   { x: 2400, l: "prefill", c: "--s3" }].forEach(p => {
+    const y = Math.min(PEAK, p.x * BW);
+    const c = sv("circle", { cx: fx(p.x), cy: fy(y), r: 6, fill: cv(p.c), stroke: cv("--panel"), "stroke-width": 2 });
+    bindTip(c, `${p.l}\nAI ≈ ${p.x} FLOP/byte\n≈ ${(y / 1e12).toFixed(1)} TFLOP/s (${(y / PEAK * 100).toFixed(1)}% of peak)`);
+    svg.appendChild(c);
+    svg.appendChild(txt(fx(p.x) + 10, fy(y) - 8, p.l, { fill: cv(p.c), "font-size": 10.5, "font-weight": 600 }));
+  });
+})();
+/* ---------- 12 memory calculator ---------- */
+const MODELS = [
+  { n: "GPT-2 small (MHA)",      L: 12,  hq: 12,  hkv: 12, dh: 64,  P: 0.124, a: "MHA" },
+  { n: "GPT-3 175B (MHA)",       L: 96,  hq: 96,  hkv: 96, dh: 128, P: 175,   a: "MHA" },
+  { n: "Falcon 40B (MQA)",       L: 60,  hq: 128, hkv: 1,  dh: 64,  P: 40,    a: "MQA" },
+  { n: "Llama 3 8B (GQA)",       L: 32,  hq: 32,  hkv: 8,  dh: 128, P: 8,     a: "GQA" },
+  { n: "Mistral 7B (GQA+SWA)",   L: 32,  hq: 32,  hkv: 8,  dh: 128, P: 7,     a: "GQA", swa: 4096 },
+  { n: "Llama 3 70B (GQA)",      L: 80,  hq: 64,  hkv: 8,  dh: 128, P: 70,    a: "GQA" },
+  { n: "Llama 3 405B (GQA)",     L: 126, hq: 128, hkv: 8,  dh: 128, P: 405,   a: "GQA" },
+  { n: "DeepSeek-V3 (MLA)",      L: 61,  hq: 128, hkv: 0,  dh: 128, P: 671,   a: "MLA", mla: 576 }
+];
+if (!$("mm").options.length) {
+  MODELS.forEach((m, i) => $("mm").appendChild(new Option(m.n, i)));
+  $("mm").value = 5;
+}
+const perTokPerLayer = m => (m.mla ? m.mla : 2 * m.hkv * m.dh);
+function cacheBytes(m, n, B, dt) { return perTokPerLayer(m) * m.L * n * B * dt; }
+const gb = b => b / 1e9;
+function human(b) {
+  if (b >= 1e12) return (b / 1e12).toFixed(2) + " TB";
+  if (b >= 1e9) return (b / 1e9).toFixed(b / 1e9 < 10 ? 2 : 1) + " GB";
+  if (b >= 1e6) return (b / 1e6).toFixed(1) + " MB";
+  return (b / 1e3).toFixed(0) + " KB";
+}
+function drawMem() {
+  const m = MODELS[+$("mm").value], n = +$("mn").value, B = +$("mb").value, dt = +$("mdt").value;
+  $("mnv").textContent = n >= 1024 ? (n / 1024) + "k" : n;
+  $("mbv").textContent = B;
+  const eff = m.swa ? Math.min(n, m.swa) : n;
+  const bytes = cacheBytes(m, eff, B, dt);
+  const perTok = cacheBytes(m, 1, 1, dt);
+  const wBytes = m.P * 1e9 * 2;
+  $("mstats").innerHTML =
+    stat("KV cache", human(bytes), `${m.n.split(" (")[0]} · ${n >= 1024 ? n / 1024 + "k" : n} ctx · batch ${B}`,
+      bytes > 80e9 ? cv("--crit") : bytes > 20e9 ? cv("--warn") : cv("--s1")) +
+    stat("Per token", human(perTok), `${perTokPerLayer(m)} elem/layer × ${m.L} layers`) +
+    stat("vs. weights", (bytes / wBytes * 100).toFixed(1) + "%", `weights ≈ ${human(wBytes)} in fp16`);
+  const host = $("mchart"); host.innerHTML = "";
+  const rows = [
+    { l: "Model weights (fp16)", v: wBytes, c: "--s1" },
+    { l: "KV cache", v: bytes, c: "--s2" },
+    { l: "H100 80GB", v: 80e9, c: "--s3" },
+    { l: "8×H100 node (640GB)", v: 640e9, c: "--s4" }
+  ];
+  const mx = Math.max(...rows.map(r => r.v));
+  rows.forEach(r => {
+    const d = document.createElement("div"); d.className = "bar-row";
+    d.innerHTML = `<span class="nm" style="width:150px">${r.l}</span>
+      <span class="track" style="max-width:400px"><span class="fill" style="width:${r.v / mx * 100}%;background:${cv(r.c)}"></span></span>
+      <span class="num" style="width:80px">${human(r.v)}</span>`;
+    host.appendChild(d);
+  });
+  const free = 640e9 - wBytes;
+  const perSeq = cacheBytes(m, eff, 1, dt);
+  const maxSeq = Math.max(0, Math.floor(free / perSeq));
+  $("mnote").innerHTML = m.swa
+    ? `<b>Sliding window caps this one.</b> Mistral's 4096-token window means the cache stops growing past 4k
+       — at ${n >= 1024 ? n / 1024 + "k" : n} context it still only holds ${eff} tokens.
+       On an 8×H100 node that's <b>~${maxSeq.toLocaleString()} concurrent sequences</b>.`
+    : m.mla
+    ? `<b>MLA caches a 576-element latent per token per layer</b> instead of 2×H<sub>kv</sub>×d<sub>head</sub>.
+       A GQA model with 8 KV heads would need 2048 — this is 3.6× smaller.
+       On an 8×H100 node after weights: <b>~${maxSeq.toLocaleString()} concurrent sequences</b>.`
+    : `On an 8×H100 node (640 GB), weights take ${human(wBytes)}, leaving ${human(free)} for cache —
+       <b>~${maxSeq.toLocaleString()} concurrent sequences</b> at this context length.
+       ${maxSeq < 8 ? "That is a throughput disaster; this is exactly what GQA/MLA/quantization exist to fix." : ""}`;
+}
+$("mm").onchange = $("mn").oninput = $("mb").oninput = $("mdt").onchange = drawMem;
+drawMem();
+
+/* growth chart */
+(function () {
+  const ns = [1024, 4096, 8192, 16384, 32768, 65536, 131072];
+  const pick = [1, 5, 3, 7];
+  const cols = ["--s1", "--s2", "--s3", "--s4"];
+  lineChart($("growthchart"), pick.map((i, k) => ({
+    n: MODELS[i].n.split(" (")[0] + " " + MODELS[i].a,
+    c: cols[k],
+    pts: ns.map(n => [n, gb(cacheBytes(MODELS[i], n, 1, 2))])
+  })), {
+    logx: 1, h: 300, xlab: "context length (tokens)", ylab: "KV cache, GB (fp16, batch 1)",
+    xt: ns, xfmt: v => (v >= 1024 ? v / 1024 + "k" : v),
+    yfmt: v => v.toFixed(0) + " GB", tipy: v => v.toFixed(2) + " GB"
+  });
+})();
+
+/* ---------- 13 GQA ---------- */
+(function () {
+  function draw() {
+    const hq = 8, g = +$("ghg").value;
+    $("ghgv").textContent = g; $("ghqv").textContent = hq;
+    const W = 720, H = 190, s = sv("svg", { viewBox: `0 0 ${W} ${H}`, width: "100%" });
+    const qw = 74, kw = 74;
+    s.appendChild(txt(0, 14, `${hq} query heads`, { fill: cv("--s2"), "font-size": 11.5, "font-weight": 700 }));
+    for (let i = 0; i < hq; i++) {
+      const x = i * (qw + 8);
+      s.appendChild(sv("rect", { x, y: 24, width: qw, height: 30, rx: 5, fill: cv("--s2"), opacity: .9 }));
+      s.appendChild(txt(x + qw / 2, 43, "q" + i, { "text-anchor": "middle", fill: "#0b1020", "font-size": 11 }));
+    }
+    s.appendChild(txt(0, 118, `${g} KV head${g > 1 ? "s" : ""} — cached`, { fill: cv("--s1"), "font-size": 11.5, "font-weight": 700 }));
+    const per = hq / g;
+    for (let j = 0; j < g; j++) {
+      const gw = per * (qw + 8) - 8, x = j * per * (qw + 8);
+      s.appendChild(sv("rect", { x, y: 128, width: gw, height: 32, rx: 5, fill: cv("--s1"), opacity: .9 }));
+      s.appendChild(txt(x + gw / 2, 148, `k${j},v${j}`, { "text-anchor": "middle", fill: "#0b1020", "font-size": 11.5, "font-weight": 600 }));
+    }
+    for (let i = 0; i < hq; i++) {
+      const j = Math.floor(i / per);
+      const x1 = i * (qw + 8) + qw / 2;
+      const gwc = j * per * (qw + 8) + (per * (qw + 8) - 8) / 2;
+      s.appendChild(sv("path", { d: `M${x1} 56 C ${x1} 92, ${gwc} 92, ${gwc} 126`, fill: "none", stroke: cv("--axis"), "stroke-width": 1.5 }));
+    }
+    $("gqaviz").innerHTML = ""; $("gqaviz").appendChild(s);
+    const base = MODELS[5];
+    const mkB = n => 2 * 8 * base.dh * base.L * n * 2;
+    const cur = 2 * g * base.dh * base.L * 8192 * 2 * (64 / 8);
+    const mha = 2 * 64 * base.dh * base.L * 8192 * 2;
+    const scaled = 2 * (g * 8) * base.dh * base.L * 8192 * 2;
+    $("gqastat").innerHTML =
+      stat("Architecture", g === 8 ? "MHA" : g === 1 ? "MQA" : "GQA-" + g, `${hq} query heads → ${g} KV head${g > 1 ? "s" : ""}`,
+        g === 8 ? cv("--s4") : g === 1 ? cv("--warn") : cv("--good")) +
+      stat("Cache vs MHA", (8 / g).toFixed(g === 8 ? 0 : 1) + "× smaller", "same context, same batch", cv("--s1")) +
+      stat("Quality", g === 8 ? "baseline" : g === 1 ? "noticeable loss" : "≈ baseline",
+        g === 1 ? "MQA can be unstable to train" : g === 8 ? "MHA reference" : "GQA is the standard choice",
+        g === 1 ? cv("--warn") : cv("--good"));
+  }
+  $("ghg").oninput = draw; draw();
+})();
+
+/* ---------- 14 PagedAttention ---------- */
+(function () {
+  let paged = false;
+  const seqs = [
+    { n: "req A", used: 21, c: "--s1" },
+    { n: "req B", used: 7,  c: "--s2" },
+    { n: "req C", used: 18, c: "--s3" },
+    { n: "req D", used: 12, c: "--s4" }
+  ];
+  const MAXLEN = 24, BLK = 4, TOTAL = 96;
+  function draw() {
+    const host = $("pagedviz"); host.innerHTML = "";
+    const cw = 13, perRow = TOTAL / 2;
+    const W = perRow * cw + 8, H = 190;
+    const s = sv("svg", { viewBox: `0 0 ${W} ${H}`, width: "100%" });
+    const slot = new Array(TOTAL).fill(null);
+    if (!paged) {
+      let off = 0;
+      seqs.forEach((q, si) => {
+        for (let i = 0; i < MAXLEN && off + i < TOTAL; i++)
+          slot[off + i] = { s: si, live: i < q.used };
+        off += MAXLEN;
+      });
+    } else {
+      const need = seqs.map(q => Math.ceil(q.used / BLK));
+      const queue = [];
+      for (let k = 0; k < Math.max(...need); k++)
+        seqs.forEach((q, si) => { if (k < need[si]) queue.push(si); });
+      queue.forEach((si, blk) => {
+        for (let i = 0; i < BLK && blk * BLK + i < TOTAL; i++) slot[blk * BLK + i] = { s: si, live: true };
+      });
+      const cnt = seqs.map(() => 0);
+      slot.forEach(c => { if (c) { cnt[c.s]++; if (cnt[c.s] > seqs[c.s].used) c.live = false; } });
+    }
+    slot.forEach((c, i) => {
+      const rx = (i % perRow) * cw, ry = 22 + Math.floor(i / perRow) * 26;
+      const r = sv("rect", { x: rx, y: ry, width: cw - 2, height: 22, rx: 2,
+        fill: c ? (c.live ? cv(seqs[c.s].c) : cv("--panel-2")) : cv("--panel-2"),
+        stroke: c && !c.live ? cv("--crit") : c ? "none" : cv("--border"),
+        "stroke-width": c && !c.live ? 1 : 1, opacity: c && !c.live ? .8 : 1 });
+      bindTip(r, c ? `${seqs[c.s].n} · ${c.live ? "live token" : "RESERVED BUT EMPTY"}` : "free");
+      s.appendChild(r);
+    });
+    s.appendChild(txt(0, 13, paged ? "paged: 4-token blocks allocated on demand, interleaved (real systems use 16)" : "contiguous: each request reserves max_len = 24 up front", { fill: "var(--muted)", "font-size": 10.5 }));
+    if (paged) {
+      s.appendChild(txt(0, 96, "block tables (logical → physical)", { fill: cv("--text"), "font-size": 11, "font-weight": 600 }));
+      let y = 112;
+      const used = {};
+      slot.forEach((c, i) => { if (c) { (used[c.s] = used[c.s] || []); if (i % BLK === 0) used[c.s].push(i / BLK); } });
+      seqs.forEach((q, si) => {
+        s.appendChild(sv("rect", { x: 0, y: y - 9, width: 10, height: 10, rx: 2, fill: cv(q.c) }));
+        s.appendChild(txt(16, y, `${q.n}: blocks [${(used[si] || []).join(", ")}]`, { fill: "#d6dcfb", "font-size": 10.5, "font-family": "ui-monospace,monospace" }));
+        y += 17;
+      });
+    }
+    host.appendChild(s);
+    const live = seqs.reduce((a, q) => a + q.used, 0);
+    const alloc = paged ? seqs.reduce((a, q) => a + Math.ceil(q.used / BLK) * BLK, 0) : seqs.length * MAXLEN;
+    $("pagedstat").innerHTML =
+      stat("Slots allocated", alloc, `for ${live} live tokens`) +
+      stat("Utilisation", (live / alloc * 100).toFixed(0) + "%", paged ? "≤ 1 partial block per seq" : "reserved for max_len",
+        live / alloc > .9 ? cv("--good") : cv("--crit")) +
+      stat("Free for new reqs", TOTAL - alloc, "slots available", TOTAL - alloc > 20 ? cv("--good") : cv("--crit"));
+  }
+  $("pgbtn").onclick = () => {
+    paged = !paged;
+    $("pgbtn").textContent = "mode: " + (paged ? "paged blocks" : "contiguous");
+    $("pgbtn").classList.toggle("on", paged);
+    draw();
+  };
+  draw();
+})();
+
+/* block sharing */
+(function () {
+  const W = 700, H = 175, s = sv("svg", { viewBox: `0 0 ${W} ${H}`, width: "100%" });
+  const bw = 66, gap = 8;
+  s.appendChild(txt(0, 14, "shared prompt blocks (refcount 3)", { fill: cv("--s1"), "font-size": 11.5, "font-weight": 700 }));
+  for (let i = 0; i < 4; i++) {
+    const x = i * (bw + gap);
+    s.appendChild(sv("rect", { x, y: 24, width: bw, height: 28, rx: 5, fill: cv("--s1"), opacity: .9 }));
+    s.appendChild(txt(x + bw / 2, 42, "blk " + i, { "text-anchor": "middle", fill: "#0b1020", "font-size": 10.5 }));
+  }
+  const cols = ["--s2", "--s3", "--s4"];
+  ["sample 1", "sample 2", "sample 3"].forEach((nm, k) => {
+    const y = 78 + k * 32;
+    s.appendChild(txt(0, y + 18, nm, { fill: "#d6dcfb", "font-size": 10.5 }));
+    for (let i = 0; i < 4; i++) {
+      const x = 62 + i * (bw + gap);
+      s.appendChild(sv("rect", { x, y, width: bw, height: 24, rx: 4, fill: "none", stroke: cv("--s1"), "stroke-dasharray": "3 3" }));
+      s.appendChild(txt(x + bw / 2, y + 16, "→ blk " + i, { "text-anchor": "middle", fill: cv("--s1"), "font-size": 10 }));
+    }
+    for (let i = 0; i < 1 + k; i++) {
+      const x = 62 + (4 + i) * (bw + gap);
+      s.appendChild(sv("rect", { x, y, width: bw, height: 24, rx: 4, fill: cv(cols[k]), opacity: .9 }));
+      s.appendChild(txt(x + bw / 2, y + 16, "own", { "text-anchor": "middle", fill: "#0b1020", "font-size": 10 }));
+    }
+  });
+  s.appendChild(txt(0, 172, "prompt K/V stored once, not three times — copy-on-write when a branch diverges", { fill: "var(--muted)", "font-size": 10.5 }));
+  $("shareviz").appendChild(s);
+})();
+
+/* ---------- 15 mask patterns ---------- */
+(function () {
+  const n = 24;
+  const pats = [
+    { t: "Full causal", f: (i, j) => j <= i, d: "cache O(n) — grows forever" },
+    { t: "Sliding window w=6", f: (i, j) => j <= i && i - j < 6, d: "cache O(w) — constant, but breaks pretrained models" },
+    { t: "Window + 4 sinks", f: (i, j) => j <= i && (i - j < 6 || j < 4), d: "cache O(w+4) — StreamingLLM; stable to millions of tokens" },
+    { t: "Dilated / strided", f: (i, j) => j <= i && (i - j < 3 || (i - j) % 4 === 0), d: "sparse long-range at O(n/k) cost" },
+    { t: "Block-local + global", f: (i, j) => j <= i && (Math.floor(i / 6) === Math.floor(j / 6) || j < 2), d: "Longformer-style: local blocks plus a few global tokens" }
+  ];
+  function draw(k) {
+    const p = pats[k], cell = 15, W = n * cell;
+    const s = sv("svg", { viewBox: `0 0 ${W} ${W}`, width: Math.min(W, 380), height: Math.min(W, 380) });
+    let kept = 0, total = 0;
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+      const legal = j <= i; if (legal) total++;
+      const on = p.f(i, j);
+      if (on) kept++;
+      const r = sv("rect", { x: j * cell, y: i * cell, width: cell - 1.5, height: cell - 1.5, rx: 2,
+        fill: on ? cv("--s1") : (legal ? cv("--panel-2") : "none"),
+        stroke: legal && !on ? cv("--border") : "none", opacity: on ? .92 : 1 });
+      bindTip(r, `q${i} → k${j}: ${on ? "attends" : legal ? "masked out (not cached)" : "future — illegal"}`);
+      s.appendChild(r);
+    }
+    $("wviz").innerHTML = ""; $("wviz").appendChild(s);
+    $("wstat").innerHTML = `<div style="font-size:12.5px;color:var(--ink-2)">
+      <b style="color:var(--text)">${p.t}</b> — ${p.d}<br>
+      <span style="font-family:ui-monospace,monospace;color:var(--muted)">
+      ${kept} of ${total} causal pairs kept (${(kept / total * 100).toFixed(0)}%)</span></div>`;
+  }
+  chips($("wchips"), pats.map(p => p.t), draw, 2);
+})();
+
+/* ---------- 16 quantization ---------- */
+(function () {
+  const rows = [
+    { t: "fp32", b: 4, q: "reference", note: "training-time precision; nobody serves this" },
+    { t: "fp16 / bf16", b: 2, q: "lossless", note: "the default everywhere" },
+    { t: "int8", b: 1, q: "≈ lossless", note: "K per-channel, V per-token; safe default" },
+    { t: "int4", b: .5, q: "small loss", note: "V tolerates it well; K needs care" },
+    { t: "int2 (KIVI)", b: .25, q: "task-dependent", note: "near-lossless reported with asymmetric K/V grouping" }
+  ];
+  const m = MODELS[5], n = 32768, B = 16;
+  const host = $("quantviz"); host.innerHTML = "";
+  const base = cacheBytes(m, n, B, 4);
+  rows.forEach((r, i) => {
+    const v = cacheBytes(m, n, B, r.b);
+    const d = document.createElement("div"); d.className = "bar-row"; d.style.margin = "6px 0";
+    const col = cv("--s1");
+    d.innerHTML = `<span class="nm" style="width:96px">${r.t}</span>
+      <span class="track" style="max-width:330px;height:20px"><span class="fill" style="width:${v / base * 100}%;background:${col}"></span></span>
+      <span class="num" style="width:76px">${human(v)}</span>
+      <span style="font-size:11.5px;color:var(--ink-2);width:110px">${r.q}</span>
+      <span style="font-size:11px;color:var(--muted);flex:1">${r.note}</span>`;
+    host.appendChild(d);
+  });
+  const cap = document.createElement("figcaption");
+  cap.innerHTML = `Llama 3 70B · 32k context · batch 16. fp16 → int4 turns a
+    <b>${human(cacheBytes(m, n, B, 2))}</b> cache into <b>${human(cacheBytes(m, n, B, .5))}</b> —
+    the difference between needing 4 GPUs for cache alone and needing one.`;
+  host.appendChild(cap);
+})();
+
+/* ---------- 17 prefix radix tree ---------- */
+(function () {
+  const W = 720, H = 230, s = sv("svg", { viewBox: `0 0 ${W} ${H}`, width: "100%" });
+  function node(x, y, w, label, col, sub) {
+    s.appendChild(sv("rect", { x, y, width: w, height: 34, rx: 6, fill: col === "--panel-2" ? cv("--panel-2") : cv(col), stroke: cv("--border") }));
+    s.appendChild(txt(x + w / 2, y + 16, label, { "text-anchor": "middle", fill: col === "--panel-2" ? cv("--text") : "#0b1020", "font-size": 11, "font-weight": 600 }));
+    if (sub) s.appendChild(txt(x + w / 2, y + 28, sub, { "text-anchor": "middle", fill: col === "--panel-2" ? cv("--muted") : "rgba(11,16,32,.72)", "font-size": 9.5 }));
+  }
+  node(0, 18, 190, "system prompt · 1,850 tok", "--s1", "cached — refcount 3, HIT ×3");
+  s.appendChild(sv("path", { d: "M190 35 L 236 35", stroke: cv("--axis"), "stroke-width": 1.5 }));
+  node(236, 18, 170, "few-shot block · 620 tok", "--s1", "cached — refcount 2, HIT ×2");
+  const branch = [
+    { y: 78,  l: "req 1: user turn · 40 tok", c: "--s2", x: 236, note: "MISS — prefill 40 of 2510" },
+    { y: 128, l: "req 2: user turn · 55 tok", c: "--s3", x: 420, note: "MISS — prefill 55 of 2525" },
+    { y: 178, l: "req 3: different task · 900 tok", c: "--s4", x: 200, note: "MISS — prefill 900 of 2750" }
+  ];
+  branch.forEach((b, i) => {
+    const px = i === 2 ? 190 : 406;
+    s.appendChild(sv("path", { d: `M${px} 52 C ${px} ${b.y}, ${b.x - 20} ${b.y + 17}, ${b.x} ${b.y + 17}`, fill: "none", stroke: cv("--axis"), "stroke-width": 1.5 }));
+    node(b.x, b.y, 230, b.l, b.c, b.note);
+  });
+  s.appendChild(txt(0, 224, "prefill work saved: 2,470 + 2,470 + 1,850 = 6,790 of 7,785 prompt tokens (87%)", { fill: cv("--good"), "font-size": 11, "font-weight": 600 }));
+  $("prefixviz").appendChild(s);
+})();
+
+/* ---------- 18 MLA comparison ---------- */
+(function () {
+  const rows = [
+    { t: "MHA (64 heads)", e: 2 * 64 * 128, c: "--s1", d: "GPT-3, original Llama" },
+    { t: "GQA-8", e: 2 * 8 * 128, c: "--s1", d: "Llama 3, Mistral, Qwen — today's default" },
+    { t: "MQA (1 head)", e: 2 * 1 * 128, c: "--s1", d: "Falcon, PaLM" },
+    { t: "MLA latent", e: 576, c: "--s1", d: "DeepSeek-V2/V3 — 512 latent + 64 RoPE key" }
+  ];
+  const host = $("mlaviz"); host.innerHTML = "";
+  const mx = Math.max(...rows.map(r => r.e));
+  rows.forEach(r => {
+    const d = document.createElement("div"); d.className = "bar-row"; d.style.margin = "7px 0";
+    d.innerHTML = `<span class="nm" style="width:118px">${r.t}</span>
+      <span class="track" style="max-width:320px;height:20px"><span class="fill" style="width:${r.e / mx * 100}%;background:${cv(r.c)}"></span></span>
+      <span class="num" style="width:74px">${r.e.toLocaleString()}</span>
+      <span style="font-size:11px;color:var(--muted);flex:1">${r.d}</span>`;
+    host.appendChild(d);
+  });
+  const cap = document.createElement("figcaption");
+  cap.innerHTML = "Elements cached per token, per layer. GQA-8 is 8× better than MHA; MLA is another 3.6× better than GQA-8 — and unlike MQA, it doesn't cost quality.";
+  host.appendChild(cap);
+})();
+
+} /* ===== end RENDER ===== */
+RENDER();
+
+/* ---------- theme + nav ---------- */
+(function () {
+  const secs = [...document.querySelectorAll(".article section")];
+  const links = [...document.querySelectorAll(".toc a")];
+  const spy = () => {
+    let cur = secs[0];
+    secs.forEach(s => { if (s.getBoundingClientRect().top < 140) cur = s; });
+    links.forEach(a => a.classList.toggle("on", a.getAttribute("href") === "#" + cur.id));
+  };
+  addEventListener("scroll", spy, { passive: true }); spy();
+})();
+</script>
+</body>
+</html>
